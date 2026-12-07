@@ -21,7 +21,20 @@ import {
   getLocationDisplayLabel,
   calculateAnnualizedSubscriptionCost,
   getAustralianFinancialYear,
+  calculateDhaRentAllowance,
 } from "@/lib/australian-finance";
+import { buildPostgresClientConfig } from "@/db";
+import {
+  buildCsvExport,
+  deleteServerSnapshot,
+  generateFinancialReportHtml,
+  generateFinancialReportMarkdown,
+  listServerSnapshots,
+  maskCloudBackupConfig,
+  readServerSnapshot,
+  saveServerSnapshot,
+  validateBackupPayload,
+} from "@/lib/backup-engine";
 import {
   getPropertyGoalModelAction,
   savePropertyGoalAction,
@@ -2114,6 +2127,210 @@ describe("Smart Rule Suggestions & Automated Ingestion Learning", () => {
     });
     expect(butcher3.success).toBe(true);
     expect(butcher3.ruleSuggestion).toBeNull();
+
+    setTestSession(undefined);
+  });
+
+  it("calculates ADF/DHA Rent Allowance (RA) accurately across ceilings, contributions & split tenancies", () => {
+    // 1. Default 3BR $550/wk Aircraftman (parity with DHA_RA_Calculator/index.html)
+    const def3 = calculateDhaRentAllowance({
+      weeklyRent: 550,
+      bedrooms: 3,
+      splitPeople: 2,
+    });
+    expect(def3.fortnightlyRent).toBe(1100);
+    expect(def3.activeCeilingFn).toBe(1184);
+    expect(def3.memberContributionFn).toBe(647.6);
+    expect(def3.applicableRentFn).toBe(1100);
+    expect(def3.allowanceFn).toBe(452.4);
+    expect(def3.outOfPocketWeekly).toBe(323.8);
+    expect(def3.perPersonWeekly).toBe(161.9);
+    expect(def3.isAboveCeiling).toBe(false);
+
+    // 2. 2BR above ceiling ($600/wk -> $1,200 FN capped at $1,066 FN ceiling)
+    const over2 = calculateDhaRentAllowance({
+      weeklyRent: 600,
+      bedrooms: 2,
+      splitPeople: 2,
+    });
+    expect(over2.fortnightlyRent).toBe(1200);
+    expect(over2.activeCeilingFn).toBe(1066);
+    expect(over2.memberContributionFn).toBe(582.84);
+    expect(over2.allowanceFn).toBe(483.16);
+    expect(over2.isAboveCeiling).toBe(true);
+    expect(over2.aboveCeilingExcessFn).toBe(134);
+    expect(over2.outOfPocketWeekly).toBe(358.42);
+    expect(over2.perPersonWeekly).toBe(179.21);
+
+    // 3. Rent below member contribution -> allowance floors at $0.00
+    const lowRent = calculateDhaRentAllowance({
+      weeklyRent: 200,
+      bedrooms: 3,
+      contributionMode: "custom",
+      customContributionFn: 500,
+      splitPeople: 3,
+    });
+    expect(lowRent.allowanceFn).toBe(0);
+    expect(lowRent.outOfPocketWeekly).toBe(200);
+    expect(lowRent.perPersonWeekly).toBe(66.67);
+  });
+
+  it("builds structured Postgres credentials safely when password contains special characters", () => {
+    const cfg = buildPostgresClientConfig({
+      NODE_ENV: "production",
+      POSTGRES_HOST: "db",
+      POSTGRES_PORT: "5432",
+      POSTGRES_USER: "corecapital_user",
+      POSTGRES_PASSWORD: "p@ss:w#rd/100%?=",
+      POSTGRES_DB: "corecapital",
+    });
+    expect(cfg.mode).toBe("options");
+    if (cfg.mode === "options") {
+      expect(cfg.options.host).toBe("db");
+      expect(cfg.options.password).toBe("p@ss:w#rd/100%?=");
+    }
+  });
+
+  it("exports & validates JSON backups, restores/merges without balance drift, generates CSV/HTML/MD, manages snapshots & syncs offline mutations idempotently", async () => {
+    await store.clearAllUsersForTest();
+    setTestSession(null);
+    const setupRes = await setupInitialAdminAction({
+      name: "Backup Sync Tester",
+      email: "backups@corecapital.local",
+      password: "BackupPassword123!",
+      baseCurrency: "AUD",
+      seedMode: "demo",
+    });
+    expect(setupRes.success).toBe(true);
+    const userId = setupRes.user!.id;
+
+    // 1. Export full backup & validate
+    const backup = await store.exportBackupPayload(userId);
+    expect(backup.schemaVersion).toBe("corecapital-v1");
+    expect(backup.accounts.length).toBeGreaterThan(0);
+    expect(backup.transactions.length).toBeGreaterThan(0);
+    const validated = validateBackupPayload(JSON.parse(JSON.stringify(backup)));
+    expect(validated.accounts).toHaveLength(backup.accounts.length);
+
+    // 2. Replace restore preserves exact account balances (no double-counting!)
+    const originalCheckingBalance = backup.accounts[0].currentBalance;
+    const restoreSummary = await store.importBackupPayload(validated, "replace", userId);
+    expect(restoreSummary.importedAccounts).toBe(backup.accounts.length);
+    const accountsAfterRestore = await store.getAllAccounts(userId);
+    expect(accountsAfterRestore[0].currentBalance).toBe(originalCheckingBalance);
+
+    // 3. Merge restore skips duplicates
+    const mergeSummary = await store.importBackupPayload(validated, "merge", userId);
+    expect(mergeSummary.importedTransactions).toBe(0);
+
+    // 4. Multi-type CSV + Markdown + HTML report generation
+    const [budgetsList, subsList, cfList, txsList, goalCfg] = await Promise.all([
+      store.getBudgets(userId),
+      store.getSubscriptions(userId),
+      store.getCashFlowScheduledItems(userId),
+      store.getTransactions(undefined, userId),
+      store.getPropertyGoalConfig(userId),
+    ]);
+    const txCsv = buildCsvExport({
+      type: "transactions",
+      accounts: accountsAfterRestore,
+      transactions: txsList,
+      budgets: budgetsList,
+      subscriptions: subsList,
+      cashFlowItems: cfList,
+    });
+    expect(txCsv).toContain("Date,Account,Description");
+    const ledgerCsv = buildCsvExport({
+      type: "ledger",
+      accounts: accountsAfterRestore,
+      transactions: txsList,
+      budgets: budgetsList,
+      subscriptions: subsList,
+      cashFlowItems: cfList,
+    });
+    expect(ledgerCsv).toContain("Transaction_ID,Account,Status");
+
+    const mdReport = generateFinancialReportMarkdown({
+      userName: "Backup Sync Tester",
+      baseCurrency: "AUD",
+      accounts: accountsAfterRestore,
+      budgets: budgetsList,
+      subscriptions: subsList,
+      transactions: txsList,
+      propertyGoal: goalCfg,
+    });
+    expect(mdReport).toContain("# CoreCapital Financial Report");
+    const htmlReport = generateFinancialReportHtml({
+      userName: "Backup Sync Tester",
+      baseCurrency: "AUD",
+      accounts: accountsAfterRestore,
+      budgets: budgetsList,
+      subscriptions: subsList,
+      transactions: txsList,
+      propertyGoal: goalCfg,
+    });
+    expect(htmlReport).toContain("CoreCapital Financial Report");
+
+    // 5. Server snapshots + path traversal guard
+    const snapMeta = await saveServerSnapshot(userId, validated);
+    const snaps = await listServerSnapshots(userId);
+    expect(snaps.some((s) => s.filename === snapMeta.filename)).toBe(true);
+    const readBack = await readServerSnapshot(userId, snapMeta.filename);
+    expect(readBack?.schemaVersion).toBe("corecapital-v1");
+    expect(await readServerSnapshot(userId, "../etc/passwd")).toBeNull();
+    expect(await deleteServerSnapshot(userId, snapMeta.filename)).toBe(true);
+
+    // 6. Cloud config masking hides raw tokens
+    await store.updateCloudBackupConfig(
+      {
+        dropboxEnabled: true,
+        dropboxAccessToken: "secret-dbx-token",
+        dropboxFolder: "/CoreCapital",
+        webdavEnabled: true,
+        webdavUrl: "https://cloud.example/dav",
+        webdavUsername: "nicolas",
+        webdavPassword: "secret-wd-password",
+      },
+      userId
+    );
+    const masked = maskCloudBackupConfig(await store.getCloudBackupConfig(userId));
+    expect(masked.dropboxHasToken).toBe(true);
+    expect(masked.webdavHasPassword).toBe(true);
+    expect(JSON.stringify(masked)).not.toContain("secret-dbx-token");
+    expect(JSON.stringify(masked)).not.toContain("secret-wd-password");
+
+    // 7. Offline sync mutations apply idempotently
+    const mutId = "99999999-9999-4999-8999-999999999911";
+    const catsList = await store.getCategories(userId);
+    const expenseCat = catsList.find((c) => c.type === "expense")!;
+    const balanceBeforeSync = parseFloat(accountsAfterRestore[0].currentBalance);
+
+    const mutPayload = [
+      {
+        mutationId: mutId,
+        kind: "create_transaction" as const,
+        createdAt: "2026-12-07T09:00:00.000Z",
+        payload: {
+          accountId: accountsAfterRestore[0].id,
+          date: "2026-12-07",
+          amount: -24.5,
+          cleanDescription: "Offline Sync Espresso",
+          categoryId: expenseCat.id,
+        },
+      },
+    ];
+    const sync1 = await store.applySyncMutations(mutPayload, userId);
+    const sync2 = await store.applySyncMutations(mutPayload, userId);
+    expect(sync1.syncedIds).toEqual([mutId]);
+    expect(sync2.syncedIds).toEqual([mutId]);
+
+    const txsAfterSync = await store.getTransactions(undefined, userId);
+    expect(txsAfterSync.filter((t) => t.id === mutId)).toHaveLength(1);
+    const accountsAfterSync = await store.getAllAccounts(userId);
+    expect(parseFloat(accountsAfterSync[0].currentBalance)).toBeCloseTo(
+      balanceBeforeSync - 24.5,
+      2
+    );
 
     setTestSession(undefined);
   });

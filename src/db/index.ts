@@ -2,16 +2,57 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "./schema";
 
-const connectionString =
-  process.env.DATABASE_URL || "postgres://postgres:postgres@localhost:5432/corecapital";
+export type PostgresClientConfig =
+  | {
+      mode: "options";
+      options: postgres.Options<Record<string, never>>;
+    }
+  | {
+      mode: "url";
+      url: string;
+      options: postgres.Options<Record<string, never>>;
+    };
+
+export function buildPostgresClientConfig(
+  env: NodeJS.ProcessEnv = process.env
+): PostgresClientConfig {
+  const poolOptions: postgres.Options<Record<string, never>> = {
+    max: env.DB_MAX_CONNECTIONS ? parseInt(env.DB_MAX_CONNECTIONS, 10) : 10,
+    idle_timeout: 20,
+    connect_timeout: 3,
+    onnotice: () => {},
+  };
+
+  const host = env.POSTGRES_HOST || env.PGHOST;
+  if (host) {
+    const rawPort = env.POSTGRES_PORT || env.PGPORT || "5432";
+    const port = parseInt(rawPort, 10);
+    return {
+      mode: "options",
+      options: {
+        ...poolOptions,
+        host,
+        port: Number.isFinite(port) && port > 0 ? port : 5432,
+        username: env.POSTGRES_USER || env.PGUSER || "corecapital_user",
+        password: env.POSTGRES_PASSWORD ?? env.PGPASSWORD ?? "",
+        database: env.POSTGRES_DB || env.PGDATABASE || "corecapital",
+      },
+    };
+  }
+
+  return {
+    mode: "url",
+    url: env.DATABASE_URL || "postgres://postgres:postgres@localhost:5432/corecapital",
+    options: poolOptions,
+  };
+}
 
 // Configure postgres client for connection pooling in Next.js standalone environment
-const client = postgres(connectionString, {
-  max: process.env.DB_MAX_CONNECTIONS ? parseInt(process.env.DB_MAX_CONNECTIONS, 10) : 10,
-  idle_timeout: 20,
-  connect_timeout: 3,
-  onnotice: () => {},
-});
+const pgConfig = buildPostgresClientConfig(process.env);
+const client =
+  pgConfig.mode === "options"
+    ? postgres(pgConfig.options)
+    : postgres(pgConfig.url, pgConfig.options);
 
 export const db = drizzle(client, { schema });
 export type Database = typeof db;

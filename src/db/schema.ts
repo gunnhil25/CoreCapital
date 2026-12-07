@@ -28,6 +28,7 @@ export const users = pgTable("users", {
   lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
   avatarUrl: text("avatar_url"),
   baseCurrency: varchar("base_currency", { length: 3 }).default("AUD").notNull(),
+  cloudConfig: jsonb("cloud_config").default({}).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });

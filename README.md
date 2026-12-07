@@ -166,12 +166,18 @@ Dual-navigation architecture:
 * **Subscription Creep Monitor**: Isolates recurring drains and calculates **true annualized costs** (e.g. $19.95/wk = $1,037.40/yr) to flag micro-charge creep.
 * **Cash Flow Forecasting**: 30-day and 90-day balance trajectories simulating scheduled ADF paydays, rent, and subscriptions to identify low-water marks.
 
-### 3. Long-Term 2029 Property & Scheme Modeling
-* **2029 Adelaide vs Melbourne Goal**: Real-time deposit runway, state stamp duty calculators (South Australia sliding scale vs Victoria first home buyer exemptions), and monthly savings requirements.
+### 3. Long-Term Property, DHA Rent Allowance & Scheme Modeling
+* **Property Goal Modeling**: Real-time deposit runway, Australian state & territory stamp duty calculators (plus custom locations), and monthly savings requirements.
+* **ADF / DHA Rent Allowance (RA) Calculator** (`/ra-calculator`): Instant stateless calculator for weekly/fortnightly rent, customisable DHA bedroom ceilings (1–4 BR), Aircraftman or custom member contributions, DHA allowance payable, out-of-pocket weekly/annual cost, and split-tenancy per-person cost.
 * **FHSS Scheme Tracker**: Tracks voluntary BPAY super contributions up to the **$15,000/FY** and **$50,000 lifetime cap**, calculates marginal tax savings (32.5% vs 15% super tax), and compounds ATO SIC deemed earnings (~7.15%).
-* **DHOAS Subsidy Tier Accrual**: Models Defence qualifying service years, displaying current accrued tier vs projected tier unlocked when purchasing in 2029 (Tier 1: $386k, Tier 2: $579k, Tier 3: $772k subsidized loan cap).
+* **DHOAS Subsidy Tier Accrual**: Models Defence qualifying service years, displaying current accrued tier vs projected tier unlocked (Tier 1: $386k, Tier 2: $579k, Tier 3: $772k subsidized loan cap).
 
-### 4. Dashboards & Investigation
+### 4. Offline-First PWA, Cloud Sync & Expanded Backups / Exports
+* **Installable Offline PWA**: Install CoreCapital on desktop (macOS/Windows), Android, or iPhone/iPad (Safari Share → Add to Home Screen). Log transactions offline into IndexedDB (`/api/sync` + `/api/sync/bootstrap` + `/sw.js`), with automatic server synchronization on reconnect.
+* **Cloud Sync Connectors**: Direct server-to-cloud backup push to **Dropbox**, **Google Drive**, and **WebDAV / Nextcloud / Other Cloud**, plus native **Share Sheet / Save to iCloud Drive** export from iOS/macOS/Android devices.
+* **Server Snapshots & Multi-Format Exports**: On-server JSON snapshots stored in `/app/data/backups` (with Restore/Download/Delete), full `corecapital-v1` JSON workspace backup & restore (Replace or Merge), CSV exports (`transactions`, `ledger`, `accounts`, `budgets`, `subscriptions`, `cashflow`), and printable HTML/PDF or Markdown financial reports.
+
+### 5. Dashboards & Investigation
 * **Cockpit Dashboard**: High-level financial KPIs, monthly inflow vs outflow charts, category spending donut distribution, and budget pacing gauges.
 * **Investigation View**: Interactive data table with sorting, severity filters, and anomaly flags for budget overshoots and unclassified transactions.
 

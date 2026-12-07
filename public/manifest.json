@@ -1,16 +1,49 @@
 {
   "name": "CoreCapital",
   "short_name": "CoreCapital",
-  "description": "Self-hosted, immutable financial ledger, cash flow forecasting, and Australian FHSS & DHOAS analytics.",
+  "description": "Self-hosted financial ledger, cash flow forecasting, Australian FHSS/DHOAS/DHA Rent Allowance modeling, and offline-first PWA sync.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#0f172a",
-  "theme_color": "#0ea5e9",
+  "orientation": "portrait-primary",
+  "background_color": "#0c1020",
+  "theme_color": "#6d5dfc",
   "icons": [
     {
       "src": "/icon.svg",
       "sizes": "any",
-      "type": "image/svg+xml"
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Log Transaction",
+      "short_name": "Log Entry",
+      "description": "Record an expense or income entry (works offline)",
+      "url": "/transactions?action=new",
+      "icons": [{ "src": "/icon.svg", "sizes": "any" }]
+    },
+    {
+      "name": "DHA Rent Allowance",
+      "short_name": "DHA RA",
+      "description": "Calculate ADF/DHA Rent Allowance and out-of-pocket costs",
+      "url": "/ra-calculator",
+      "icons": [{ "src": "/icon.svg", "sizes": "any" }]
+    },
+    {
+      "name": "Cash Flow Projections",
+      "short_name": "Cash Flow",
+      "description": "View 30-day and 90-day balance projections",
+      "url": "/cash-flow",
+      "icons": [{ "src": "/icon.svg", "sizes": "any" }]
+    },
+    {
+      "name": "Property Goal",
+      "short_name": "Property",
+      "description": "Track deposit goal, FHSS, and DHOAS",
+      "url": "/property-goals",
+      "icons": [{ "src": "/icon.svg", "sizes": "any" }]
     }
   ]
 }

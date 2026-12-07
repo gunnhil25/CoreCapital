@@ -9,5 +9,6 @@ README.md
 .github
 .env*
 !.env.example
+data/backups/*.json
 src/__tests__
 vitest.config.mts

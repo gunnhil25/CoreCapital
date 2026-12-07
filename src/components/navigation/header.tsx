@@ -3,16 +3,40 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
-import { Plus, Upload, Sparkles, Calendar, Clock, Settings, LogOut, UserCheck } from "lucide-react";
+import {
+  Plus,
+  Upload,
+  Sparkles,
+  Calendar,
+  Clock,
+  Settings,
+  LogOut,
+  UserCheck,
+  Wifi,
+  WifiOff,
+  RefreshCw,
+  Download,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
+import { useOfflineSync } from "@/components/pwa/offline-sync-provider";
 import { logoutAction, SafeUser } from "@/actions/auth";
+import { cn } from "@/lib/utils";
 
 export function Header({ user }: { user: SafeUser }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [now, setNow] = useState<Date | null>(null);
+  const {
+    isOnline,
+    outbox,
+    isSyncing,
+    canInstallPwa,
+    isStandalonePwa,
+    triggerInstallPwa,
+    syncNow,
+  } = useOfflineSync();
 
   useEffect(() => {
     setNow(new Date());
@@ -74,6 +98,62 @@ export function Header({ user }: { user: SafeUser }) {
 
       {/* Global Action Bar & Profile Controls */}
       <div className="flex items-center gap-2">
+        {(!isOnline || outbox.length > 0) && (
+          <button
+            type="button"
+            onClick={() => void syncNow()}
+            disabled={!isOnline || isSyncing}
+            data-testid="sync-status-pill"
+            className={cn(
+              "inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors",
+              !isOnline
+                ? "border-amber-500/40 bg-amber-500/15 text-amber-600 dark:text-amber-300"
+                : "border-sky-500/40 bg-sky-500/15 text-sky-600 dark:text-sky-300 hover:bg-sky-500/25"
+            )}
+            title={
+              !isOnline
+                ? "Offline mode — new entries are saved locally and sync when reconnected"
+                : "Click to sync queued offline transactions"
+            }
+          >
+            {!isOnline ? (
+              <WifiOff className="h-3.5 w-3.5 shrink-0" />
+            ) : (
+              <RefreshCw className={cn("h-3.5 w-3.5 shrink-0", isSyncing && "animate-spin")} />
+            )}
+            <span>
+              {!isOnline
+                ? outbox.length > 0
+                  ? `Offline (${outbox.length} queued)`
+                  : "Offline Mode"
+                : `Sync ${outbox.length} queued`}
+            </span>
+          </button>
+        )}
+
+        {isOnline && outbox.length === 0 && (
+          <span
+            data-testid="online-indicator"
+            className="hidden xl:inline-flex items-center gap-1 text-[11px] font-mono text-emerald-600 dark:text-emerald-400 px-2 py-1 rounded-md bg-emerald-500/10 border border-emerald-500/20"
+          >
+            <Wifi className="h-3 w-3" />
+            Synced
+          </span>
+        )}
+
+        {canInstallPwa && !isStandalonePwa && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void triggerInstallPwa()}
+            className="hidden md:inline-flex gap-1.5"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Install App
+          </Button>
+        )}
+
         <Button variant="outline" size="sm" asChild className="hidden md:inline-flex">
           <Link href="/ingest">
             <Upload className="h-3.5 w-3.5 mr-1.5" />

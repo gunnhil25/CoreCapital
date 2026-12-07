@@ -10,12 +10,12 @@ import {
   verifyPassword,
 } from "@/lib/auth";
 
-export type SafeUser = Omit<UserRecord, "passwordHash">;
+export type SafeUser = Omit<UserRecord, "passwordHash" | "cloudConfig">;
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function sanitizeUser(user: UserRecord): SafeUser {
-  const { passwordHash: _ph, ...safe } = user;
+  const { passwordHash: _ph, cloudConfig: _cc, ...safe } = user;
   return safe;
 }
 

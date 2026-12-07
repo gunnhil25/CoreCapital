@@ -47,6 +47,7 @@ test.describe.serial("CoreCapital End-to-End UI Flows", () => {
   let pageErrors: string[] = [];
   let consoleErrors: string[] = [];
   let failedResponses: string[] = [];
+  let allowOfflineNetworkErrors = false;
 
   test.beforeAll(async ({ browser }) => {
     context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -57,7 +58,15 @@ test.describe.serial("CoreCapital End-to-End UI Flows", () => {
     });
     page.on("console", (msg) => {
       if (msg.type() === "error") {
-        consoleErrors.push(msg.text());
+        const text = msg.text();
+        if (
+          allowOfflineNetworkErrors &&
+          (text.includes("ERR_INTERNET_DISCONNECTED") ||
+            text.includes("Failed to fetch RSC payload"))
+        ) {
+          return;
+        }
+        consoleErrors.push(text);
       }
     });
     page.on("response", (res) => {
@@ -71,6 +80,7 @@ test.describe.serial("CoreCapital End-to-End UI Flows", () => {
     pageErrors = [];
     consoleErrors = [];
     failedResponses = [];
+    allowOfflineNetworkErrors = false;
   });
 
   test.afterEach(async () => {
@@ -434,5 +444,101 @@ test.describe.serial("CoreCapital End-to-End UI Flows", () => {
     // Confirm Bunnings rule appears on /rules
     await page.goto("/rules");
     await expect(page.locator("table").getByText(/Bunnings Warehouse Auto-Tag/i)).toBeVisible();
+  });
+
+  test("7. Calculates ADF/DHA Rent Allowance (RA) live in /ra-calculator", async () => {
+    await page.getByRole("link", { name: "DHA Rent Allowance" }).click();
+    await expect(page).toHaveURL(/\/ra-calculator$/);
+    await expect(
+      page.getByRole("heading", { name: /ADF \/ DHA Rent Allowance Calculator/i })
+    ).toBeVisible();
+
+    // Default $550/wk 3BR Aircraftman parity
+    await expect(page.getByTestId("ra-val-fortnightly-rent")).toHaveText("$1,100.00");
+    await expect(page.getByTestId("ra-val-ceiling")).toHaveText("$1,184.00");
+    await expect(page.getByTestId("ra-val-contribution")).toHaveText("$647.60");
+    await expect(page.getByTestId("ra-val-allowance")).toHaveText("$452.40");
+    await expect(page.getByTestId("ra-val-out-weekly")).toContainText("$323.80 / wk");
+    await expect(page.getByTestId("ra-val-split-weekly")).toContainText("$161.90 / wk");
+    await expect(page.getByTestId("ra-ceiling-badge")).toContainText("Within Ceiling");
+
+    // Update weekly rent above ceiling ($650/wk -> $1,300 FN > $1,184 FN ceiling)
+    await page.locator("#ra-weekly-rent").fill("650");
+    await expect(page.getByTestId("ra-val-fortnightly-rent")).toHaveText("$1,300.00");
+    await expect(page.getByTestId("ra-val-allowance")).toHaveText("$536.40");
+    await expect(page.getByTestId("ra-val-out-weekly")).toContainText("$381.80 / wk");
+    await expect(page.getByTestId("ra-ceiling-badge")).toContainText("Above Ceiling");
+    await assertNoHorizontalOverflow(page, "/ra-calculator");
+  });
+
+  test("8. Verifies offline PWA queue & auto-sync, server snapshots, install guide, and JSON/CSV/Report exports", async () => {
+    await page.goto("/transactions", { waitUntil: "networkidle" });
+    await expect(page.getByText("Transactions & Immutable Ledger")).toBeVisible();
+
+    // Queue a transaction while offline
+    allowOfflineNetworkErrors = true;
+    await context.setOffline(true);
+    await expect(page.getByTestId("sync-status-pill")).toContainText(/Offline/i);
+
+    await page.getByRole("button", { name: "Log Transaction" }).click();
+    const modal = page.locator("div.cc-animate-modal");
+    await expect(modal).toBeVisible();
+    await modal.locator('input[type="number"]').fill("18.50");
+    await modal.locator('input[placeholder*="Woolworths Adelaide"]').fill("Offline Café Test");
+    await modal.getByRole("button", { name: "Commit to Ledger" }).click();
+    await expect(modal).toBeHidden();
+
+    await expect(page.getByText(/Saved offline to IndexedDB queue/i)).toBeVisible();
+    await expect(page.getByTestId("sync-status-pill")).toContainText("1 queued");
+
+    // Reconnect and sync to server
+    await context.setOffline(false);
+    allowOfflineNetworkErrors = false;
+    await page.waitForTimeout(800);
+    const syncPill = page.getByTestId("sync-status-pill");
+    if ((await syncPill.isVisible()) && (await syncPill.isEnabled())) {
+      await syncPill.click();
+    }
+    await expect(syncPill).toBeHidden({ timeout: 10_000 });
+    await expect(page.locator("table").getByText("Offline Café Test").first()).toBeVisible({
+      timeout: 10_000,
+    });
+
+    // Settings: Backups, Cloud & PWA tab
+    await page.goto("/settings");
+    await page.getByRole("tab", { name: /Backups, Cloud & PWA/i }).click();
+    await expect(page.getByText(/Offline PWA & Local Client Sync/i)).toBeVisible();
+    await expect(
+      page.getByText(/Dropbox, Google Drive & WebDAV \/ Other Cloud Sync/i)
+    ).toBeVisible();
+
+    // PWA Install Guide modal check
+    await page.getByRole("button", { name: /Install PWA App/i }).click();
+    await expect(page.getByRole("dialog", { name: /Install CoreCapital App/i })).toBeVisible();
+    await page.getByRole("button", { name: "Got it" }).click();
+    await expect(page.getByRole("dialog", { name: /Install CoreCapital App/i })).toBeHidden();
+
+    // Server Snapshot creation
+    await page.getByRole("button", { name: /Create Snapshot/i }).click();
+    await expect(page.getByText(/Created server snapshot corecapital-snapshot-/i)).toBeVisible();
+    await assertNoHorizontalOverflow(page, "/settings (backups)");
+
+    // Verify Export API endpoints return HTTP 200 and expected formats
+    const jsonRes = await page.request.get("/api/export/json");
+    expect(jsonRes.status()).toBe(200);
+    const jsonBody = await jsonRes.json();
+    expect(jsonBody.schemaVersion).toBe("corecapital-v1");
+
+    const txCsvRes = await page.request.get("/api/export/csv?type=transactions");
+    expect(txCsvRes.status()).toBe(200);
+    expect(await txCsvRes.text()).toContain("Offline Café Test");
+
+    const ledgerCsvRes = await page.request.get("/api/export/csv?type=ledger");
+    expect(ledgerCsvRes.status()).toBe(200);
+    expect(await ledgerCsvRes.text()).toContain("Transaction_ID");
+
+    const mdReportRes = await page.request.get("/api/export/report?format=md");
+    expect(mdReportRes.status()).toBe(200);
+    expect(await mdReportRes.text()).toContain("# CoreCapital Financial Report");
   });
 });

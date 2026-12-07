@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
@@ -10,6 +10,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Download,
   Hash,
   History,
   Pencil,
@@ -37,7 +38,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { formatCurrency, formatDate, generateId } from "@/lib/utils";
+import { useOfflineSync } from "@/components/pwa/offline-sync-provider";
 import { sortAndFlattenCategories } from "@/lib/category-utils";
 import {
   acceptRuleSuggestionAction,
@@ -149,6 +151,8 @@ export function TransactionsView({
 }: TransactionsViewProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  const { isOnline, outbox, submitWithOfflineSupport } = useOfflineSync();
+  const prevOutboxCountRef = useRef(outbox.length);
 
   const [transactionsList, setTransactionsList] = useState(initialTransactions);
   const [auditLogs, setAuditLogs] = useState(initialAuditLogs);
@@ -215,6 +219,14 @@ export function TransactionsView({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialOpenNewModal]);
+
+  useEffect(() => {
+    if (prevOutboxCountRef.current > 0 && outbox.length === 0 && isOnline) {
+      void refreshPageData();
+    }
+    prevOutboxCountRef.current = outbox.length;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [outbox.length, isOnline]);
 
   const fmt = (val: number) => formatCurrency(val, baseCurrency);
 
@@ -598,19 +610,49 @@ export function TransactionsView({
         return;
       }
 
-      const res = await createTransactionAction({
-        accountId,
-        date,
-        amount: effectiveAmount,
-        cleanDescription,
-        merchant,
-        categoryId: isSplitMode ? undefined : categoryId,
-        isSplit: isSplitMode,
-        splits: splitPayload,
-        notes,
-      });
+      const mutationId = generateId();
+      const outcome = await submitWithOfflineSupport(
+        {
+          mutationId,
+          kind: "create_transaction",
+          createdAt: new Date().toISOString(),
+          payload: {
+            accountId,
+            date,
+            amount: effectiveAmount,
+            cleanDescription,
+            merchant,
+            categoryId: isSplitMode ? undefined : categoryId,
+            isSplit: isSplitMode,
+            splits: splitPayload,
+            notes,
+          },
+        },
+        () =>
+          createTransactionAction({
+            accountId,
+            date,
+            amount: effectiveAmount,
+            cleanDescription,
+            merchant,
+            categoryId: isSplitMode ? undefined : categoryId,
+            isSplit: isSplitMode,
+            splits: splitPayload,
+            notes,
+          })
+      );
 
-      if (res.success && res.transaction) {
+      if (outcome.queuedOffline) {
+        setFormMode(null);
+        setActionMessage({
+          type: "success",
+          text: "Saved offline to IndexedDB queue — will sync automatically when reconnected.",
+        });
+        return;
+      }
+
+      const res = outcome.result;
+      if (res?.success && res.transaction) {
         await refreshPageData();
         setFormMode(null);
         setLearnSuggestion(res.ruleSuggestion || null);
@@ -619,7 +661,7 @@ export function TransactionsView({
           text: "Transaction logged to ledger.",
         });
       } else {
-        setModalError(res.error || "Failed to create transaction.");
+        setModalError(outcome.error || res?.error || "Failed to create transaction.");
       }
     });
   };
@@ -695,10 +737,18 @@ export function TransactionsView({
             Clean active transactions workspace separated from the tamper-evident double-entry audit timeline
           </p>
         </div>
-        <Button onClick={openCreateModal} className="gap-1.5 shadow-sm">
-          <Plus className="h-4 w-4" />
-          Log Transaction
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" asChild className="gap-1.5">
+            <a href="/api/export/csv?type=transactions">
+              <Download className="h-3.5 w-3.5" />
+              Export CSV
+            </a>
+          </Button>
+          <Button onClick={openCreateModal} className="gap-1.5 shadow-sm">
+            <Plus className="h-4 w-4" />
+            Log Transaction
+          </Button>
+        </div>
       </div>
 
       {/* Action Notification Alert */}

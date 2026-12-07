@@ -31,3 +31,6 @@ next-env.d.ts
 /test-results
 /blob-report
 /playwright/.cache
+
+# Runtime server backup snapshots
+/data/backups/*.json

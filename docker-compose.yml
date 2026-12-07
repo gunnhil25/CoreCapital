@@ -27,12 +27,20 @@ services:
         condition: service_healthy
     ports:
       - "${PORT:-3000}:3000"
+    volumes:
+      - corecapital_backups:/app/data/backups
     environment:
       NODE_ENV: production
       PORT: 3000
       HOSTNAME: "0.0.0.0"
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: ${POSTGRES_USER:-corecapital_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-corecapital_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-corecapital}
       DATABASE_URL: postgres://${POSTGRES_USER:-corecapital_user}:${POSTGRES_PASSWORD:-corecapital_secret}@db:5432/${POSTGRES_DB:-corecapital}
       DB_MAX_CONNECTIONS: ${DB_MAX_CONNECTIONS:-10}
+      BACKUP_DIR: /app/data/backups
       OPEN_BANKING_WEBHOOK_SECRET: ${OPEN_BANKING_WEBHOOK_SECRET:-change_me_webhook_secret}
       AUTH_SECRET: ${AUTH_SECRET:-change_me_auth_secret_key}
       COOKIE_SECURE: ${COOKIE_SECURE:-}
@@ -40,3 +48,4 @@ services:
 
 volumes:
   corecapital_pgdata:
+  corecapital_backups:

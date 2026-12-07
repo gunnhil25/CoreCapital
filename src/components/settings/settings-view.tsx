@@ -15,12 +15,21 @@ import {
   AlertCircle,
   Database,
   Layers,
+  Cloud,
+  Download,
+  Upload,
+  HardDrive,
+  RefreshCw,
+  Share2,
+  Smartphone,
+  FileText,
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Table,
@@ -30,7 +39,18 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useOfflineSync } from "@/components/pwa/offline-sync-provider";
 import { formatDate } from "@/lib/utils";
+import {
+  createServerSnapshotAction,
+  deleteServerSnapshotAction,
+  importFullBackupAction,
+  pushCloudBackupAction,
+  restoreServerSnapshotAction,
+  saveCloudBackupSettingsAction,
+  type BackupSettingsPageData,
+} from "@/actions/backups";
+import type { ServerSnapshotMeta } from "@/lib/backup-engine";
 import {
   SafeUser,
   updateMyProfileAction,
@@ -47,15 +67,28 @@ import {
 interface SettingsViewProps {
   currentUser: SafeUser;
   initialUsers: SafeUser[];
+  initialBackupData?: BackupSettingsPageData | null;
 }
 
-export function SettingsView({ currentUser, initialUsers }: SettingsViewProps) {
+export function SettingsView({
+  currentUser,
+  initialUsers,
+  initialBackupData,
+}: SettingsViewProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [activeTab, setActiveTab] = useState("account");
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(
     null
   );
+  const {
+    isOnline,
+    outbox,
+    isSyncing,
+    lastSyncedAt,
+    triggerInstallPwa,
+    syncNow,
+  } = useOfflineSync();
 
   // My Account state
   const [myName, setMyName] = useState(currentUser.name);
@@ -92,6 +125,27 @@ export function SettingsView({ currentUser, initialUsers }: SettingsViewProps) {
   const [adminResetMode, setAdminResetMode] = useState<"clean" | "demo">("clean");
 
   const [deleteTarget, setDeleteTarget] = useState<SafeUser | null>(null);
+
+  // Cloud Backup, Snapshots & JSON Restore state
+  const initCloud = initialBackupData?.cloudConfig;
+  const [dropboxToken, setDropboxToken] = useState(initCloud?.dropboxHasToken ? "••••••••" : "");
+  const [dropboxFolder, setDropboxFolder] = useState(initCloud?.dropboxFolder || "/CoreCapital");
+  const [gdriveToken, setGdriveToken] = useState(initCloud?.gdriveHasToken ? "••••••••" : "");
+  const [gdriveFolderId, setGdriveFolderId] = useState(initCloud?.gdriveFolderId || "");
+  const [webdavUrl, setWebdavUrl] = useState(initCloud?.webdavUrl || "");
+  const [webdavUser, setWebdavUser] = useState(initCloud?.webdavUsername || "");
+  const [webdavPass, setWebdavPass] = useState(initCloud?.webdavHasPassword ? "••••••••" : "");
+  const [cloudHasDropbox, setCloudHasDropbox] = useState(Boolean(initCloud?.dropboxHasToken));
+  const [cloudHasGdrive, setCloudHasGdrive] = useState(Boolean(initCloud?.gdriveHasToken));
+  const [lastCloudSyncAt, setLastCloudSyncAt] = useState<string | undefined>(initCloud?.lastCloudSyncAt);
+  const [lastCloudProvider, setLastCloudProvider] = useState<string | undefined>(
+    initCloud?.lastCloudProvider
+  );
+  const [snapshots, setSnapshots] = useState<ServerSnapshotMeta[]>(
+    initialBackupData?.snapshots || []
+  );
+  const [jsonBackupText, setJsonBackupText] = useState("");
+  const [jsonImportMode, setJsonImportMode] = useState<"replace" | "merge">("replace");
 
   const refreshUsersList = async () => {
     const res = await listUsersAdminAction();
@@ -305,15 +359,114 @@ export function SettingsView({ currentUser, initialUsers }: SettingsViewProps) {
     });
   };
 
+  const handleShareToCloudApp = async () => {
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/export/json");
+      const blob = await res.blob();
+      const fileName = `corecapital-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      const file = new File([blob], fileName, { type: "application/json" });
+
+      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          title: "CoreCapital Financial Backup",
+          text: "Save CoreCapital JSON backup to iCloud Drive, Google Drive, or Dropbox",
+          files: [file],
+        });
+        setFeedback({ type: "success", text: "Shared backup file to device cloud sheet." });
+        return;
+      }
+
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName;
+      a.click();
+      URL.revokeObjectURL(url);
+      setFeedback({
+        type: "success",
+        text: "Downloaded JSON backup file (upload to iCloud Drive, Google Drive, or Dropbox).",
+      });
+    } catch {
+      setFeedback({ type: "error", text: "Could not share backup file." });
+    }
+  };
+
+  const handleSaveCloudSettings = (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeedback(null);
+    startTransition(async () => {
+      const res = await saveCloudBackupSettingsAction({
+        dropboxAccessToken: dropboxToken,
+        dropboxFolder,
+        gdriveAccessToken: gdriveToken,
+        gdriveFolderId,
+        webdavUrl,
+        webdavUsername: webdavUser,
+        webdavPassword: webdavPass,
+      });
+      if (res.ok && res.cloudConfig) {
+        setCloudHasDropbox(res.cloudConfig.dropboxHasToken);
+        setCloudHasGdrive(res.cloudConfig.gdriveHasToken);
+        setDropboxToken(res.cloudConfig.dropboxHasToken ? "••••••••" : "");
+        setGdriveToken(res.cloudConfig.gdriveHasToken ? "••••••••" : "");
+        setWebdavPass(res.cloudConfig.webdavHasPassword ? "••••••••" : "");
+        setFeedback({ type: "success", text: "Cloud backup credentials saved." });
+        router.refresh();
+      } else {
+        setFeedback({ type: "error", text: res.error || "Failed to save cloud credentials." });
+      }
+    });
+  };
+
+  const handlePushCloudBackup = (provider: "dropbox" | "gdrive" | "webdav") => {
+    setFeedback(null);
+    startTransition(async () => {
+      const res = await pushCloudBackupAction(provider);
+      if (res.ok) {
+        if (res.cloudConfig) {
+          setLastCloudSyncAt(res.cloudConfig.lastCloudSyncAt);
+          setLastCloudProvider(res.cloudConfig.lastCloudProvider);
+        }
+        setFeedback({ type: "success", text: res.detail || "Pushed backup to cloud." });
+      } else {
+        setFeedback({ type: "error", text: res.error || "Cloud backup push failed." });
+      }
+    });
+  };
+
+  const handleJsonImport = (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeedback(null);
+    startTransition(async () => {
+      const res = await importFullBackupAction({
+        jsonText: jsonBackupText,
+        mode: jsonImportMode,
+      });
+      if (res.ok) {
+        setJsonBackupText("");
+        setFeedback({
+          type: "success",
+          text: `Backup ${jsonImportMode === "merge" ? "merged" : "restored"}: ${res.importedAccounts ?? 0} accounts, ${res.importedCategories ?? 0} categories, ${res.importedTransactions ?? 0} transactions.`,
+        });
+        router.refresh();
+      } else {
+        setFeedback({ type: "error", text: res.error || "Failed to restore JSON backup." });
+      }
+    });
+  };
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
-          Settings & User Management
-        </h1>
-        <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-          Account security, ledger workspace resets, and administrator user directory
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
+            Settings &amp; User Management
+          </h1>
+          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+            Account security, cloud backups (Dropbox, Google Drive, iCloud, WebDAV), exports, offline PWA sync, and user directory
+          </p>
+        </div>
       </div>
 
       {feedback && (
@@ -342,10 +495,14 @@ export function SettingsView({ currentUser, initialUsers }: SettingsViewProps) {
       )}
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-        <TabsList className="bg-muted/60 p-1">
+        <TabsList className="bg-muted/60 p-1 flex-wrap h-auto">
           <TabsTrigger value="account" className="text-xs gap-1.5">
             <User className="h-3.5 w-3.5" />
-            My Account & Workspace
+            My Account &amp; Workspace
+          </TabsTrigger>
+          <TabsTrigger value="backups" className="text-xs gap-1.5">
+            <Cloud className="h-3.5 w-3.5" />
+            Backups, Cloud &amp; PWA
           </TabsTrigger>
           {currentUser.role === "admin" && (
             <TabsTrigger value="users" className="text-xs gap-1.5">
@@ -505,7 +662,429 @@ export function SettingsView({ currentUser, initialUsers }: SettingsViewProps) {
           </Card>
         </TabsContent>
 
-        {/* TAB 2: USER MANAGEMENT (ADMIN ONLY) */}
+        {/* TAB 2: BACKUPS, CLOUD SYNC & OFFLINE PWA */}
+        <TabsContent value="backups" className="space-y-6">
+          {/* Offline PWA & Local Sync */}
+          <Card className="border-border/60">
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2">
+                <Smartphone className="h-4 w-4 text-primary" />
+                Offline PWA &amp; Local Client Sync
+              </CardTitle>
+              <CardDescription className="text-xs">
+                Install CoreCapital on macOS, Windows, Android, or iPhone to log transactions offline; IndexedDB auto-syncs to your server on reconnect.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <Badge variant={isOnline ? "success" : "warning"}>
+                    {isOnline ? "Connected to Server" : "Offline Mode"}
+                  </Badge>
+                  <span className="font-mono">Queued offline mutations: {outbox.length}</span>
+                </div>
+                <div className="text-muted-foreground">
+                  Last synced: {lastSyncedAt ? formatDate(lastSyncedAt) : "Not yet synced"}
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" size="sm" onClick={() => void triggerInstallPwa()}>
+                  <Download className="h-3.5 w-3.5 mr-1.5" />
+                  Install PWA App
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={!isOnline || isSyncing}
+                  onClick={() => void syncNow()}
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${isSyncing ? "animate-spin" : ""}`} />
+                  Sync Now
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Portable Exports & iCloud/Drive Share + Server Snapshots */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <Card className="border-border/60">
+              <CardHeader>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <Share2 className="h-4 w-4 text-sky-500" />
+                  Portable Exports &amp; iCloud / Cloud Share
+                </CardTitle>
+                <CardDescription className="text-xs">
+                  Save directly to iCloud Drive, Google Drive, or Dropbox via your device Share sheet, or export individual CSV datasets and printable reports.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" size="sm" onClick={() => void handleShareToCloudApp()}>
+                    <Share2 className="h-3.5 w-3.5 mr-1.5" />
+                    Save / Share to iCloud / Drive / Dropbox
+                  </Button>
+                  <Button size="sm" variant="outline" asChild>
+                    <a href="/api/export/json">
+                      <Download className="h-3.5 w-3.5 mr-1.5" />
+                      Full JSON Backup
+                    </a>
+                  </Button>
+                </div>
+
+                <div className="pt-2 border-t space-y-2">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    CSV Dataset Exports
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" variant="outline" asChild>
+                      <a href="/api/export/csv?type=transactions">
+                        <Download className="h-3.5 w-3.5 mr-1.5" />
+                        Transactions CSV
+                      </a>
+                    </Button>
+                    <Button size="sm" variant="outline" asChild>
+                      <a href="/api/export/csv?type=ledger">
+                        <Download className="h-3.5 w-3.5 mr-1.5" />
+                        Immutable Ledger CSV
+                      </a>
+                    </Button>
+                    <Button size="sm" variant="outline" asChild>
+                      <a href="/api/export/csv?type=accounts">
+                        <Download className="h-3.5 w-3.5 mr-1.5" />
+                        Accounts CSV
+                      </a>
+                    </Button>
+                    <Button size="sm" variant="outline" asChild>
+                      <a href="/api/export/csv?type=budgets">
+                        <Download className="h-3.5 w-3.5 mr-1.5" />
+                        Budgets CSV
+                      </a>
+                    </Button>
+                    <Button size="sm" variant="outline" asChild>
+                      <a href="/api/export/csv?type=subscriptions">
+                        <Download className="h-3.5 w-3.5 mr-1.5" />
+                        Subscriptions CSV
+                      </a>
+                    </Button>
+                    <Button size="sm" variant="outline" asChild>
+                      <a href="/api/export/csv?type=cashflow">
+                        <Download className="h-3.5 w-3.5 mr-1.5" />
+                        Cash Flow CSV
+                      </a>
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t space-y-2">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Summary Reports
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" variant="outline" asChild>
+                      <a href="/api/export/report?format=html">
+                        <FileText className="h-3.5 w-3.5 mr-1.5" />
+                        Printable HTML / PDF Report
+                      </a>
+                    </Button>
+                    <Button size="sm" variant="outline" asChild>
+                      <a href="/api/export/report?format=md">
+                        <FileText className="h-3.5 w-3.5 mr-1.5" />
+                        Markdown Report (.md)
+                      </a>
+                    </Button>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Server Backup Snapshots */}
+            <Card className="border-border/60">
+              <CardHeader className="flex flex-row items-start justify-between gap-2">
+                <div>
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <HardDrive className="h-4 w-4 text-emerald-500" />
+                    Server Backup Snapshots
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    Stored on Docker volume /app/data/backups
+                  </CardDescription>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={isPending}
+                  onClick={() => {
+                    setFeedback(null);
+                    startTransition(async () => {
+                      const res = await createServerSnapshotAction();
+                      if (res.ok && res.snapshots && res.meta) {
+                        setSnapshots(res.snapshots);
+                        setFeedback({
+                          type: "success",
+                          text: `Created server snapshot ${res.meta.filename}`,
+                        });
+                      } else {
+                        setFeedback({
+                          type: "error",
+                          text: res.error || "Failed to create snapshot.",
+                        });
+                      }
+                    });
+                  }}
+                >
+                  Create Snapshot
+                </Button>
+              </CardHeader>
+              <CardContent className="space-y-2 max-h-72 overflow-y-auto">
+                {snapshots.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">No server snapshots created yet.</p>
+                ) : (
+                  snapshots.map((snap) => (
+                    <div
+                      key={snap.filename}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-mono font-semibold truncate">{snap.filename}</div>
+                        <div className="text-muted-foreground">
+                          {snap.accountCount} accounts • {snap.transactionCount} tx • {(snap.sizeBytes / 1024).toFixed(1)} KB
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <Button size="sm" variant="outline" asChild className="h-7 px-2 text-xs">
+                          <a href={`/api/backups/snapshots/${encodeURIComponent(snap.filename)}`}>
+                            <Download className="h-3 w-3 mr-1" />
+                            Save
+                          </a>
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-7 px-2 text-xs"
+                          disabled={isPending}
+                          onClick={() => {
+                            if (!window.confirm(`Restore snapshot ${snap.filename} (replaces current workspace)?`)) return;
+                            startTransition(async () => {
+                              const res = await restoreServerSnapshotAction(snap.filename, "replace");
+                              setFeedback(
+                                res.ok
+                                  ? {
+                                      type: "success",
+                                      text: `Restored ${res.importedAccounts ?? 0} accounts and ${res.importedTransactions ?? 0} transactions.`,
+                                    }
+                                  : { type: "error", text: res.error || "Failed to restore snapshot." }
+                              );
+                              router.refresh();
+                            });
+                          }}
+                        >
+                          Restore
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          aria-label={`Delete snapshot ${snap.filename}`}
+                          className="h-7 px-2 text-xs text-muted-foreground hover:text-destructive"
+                          disabled={isPending}
+                          onClick={() => {
+                            startTransition(async () => {
+                              const res = await deleteServerSnapshotAction(snap.filename);
+                              if (res.ok && res.snapshots) {
+                                setSnapshots(res.snapshots);
+                                setFeedback({ type: "success", text: `Deleted ${snap.filename}` });
+                              } else {
+                                setFeedback({ type: "error", text: res.error || "Failed to delete snapshot." });
+                              }
+                            });
+                          }}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Direct Cloud Sync Connectors */}
+          <Card className="border-border/60">
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2">
+                <Cloud className="h-4 w-4 text-sky-500" />
+                Dropbox, Google Drive &amp; WebDAV / Other Cloud Sync
+              </CardTitle>
+              <CardDescription className="text-xs">
+                Push full JSON backups directly from your server to Dropbox, Google Drive, or any WebDAV cloud (Nextcloud, OwnCloud, Synology, pCloud, Box). For iCloud Drive, use &ldquo;Save / Share to iCloud / Drive / Dropbox&rdquo; above.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <form onSubmit={handleSaveCloudSettings} className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  <div className="space-y-1">
+                    <Label htmlFor="cc-dbx-token">Dropbox Access Token</Label>
+                    <Input
+                      id="cc-dbx-token"
+                      type="password"
+                      value={dropboxToken}
+                      onChange={(e) => setDropboxToken(e.target.value)}
+                      placeholder="sl.... (optional)"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="cc-dbx-folder">Dropbox Folder</Label>
+                    <Input
+                      id="cc-dbx-folder"
+                      value={dropboxFolder}
+                      onChange={(e) => setDropboxFolder(e.target.value)}
+                      placeholder="/CoreCapital"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="cc-gd-token">Google Drive OAuth Token</Label>
+                    <Input
+                      id="cc-gd-token"
+                      type="password"
+                      value={gdriveToken}
+                      onChange={(e) => setGdriveToken(e.target.value)}
+                      placeholder="ya29.... (optional)"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="cc-gd-folder">Google Drive Folder ID (optional)</Label>
+                    <Input
+                      id="cc-gd-folder"
+                      value={gdriveFolderId}
+                      onChange={(e) => setGdriveFolderId(e.target.value)}
+                      placeholder="Root if empty"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="cc-wd-url">WebDAV / Nextcloud / Cloud URL</Label>
+                    <Input
+                      id="cc-wd-url"
+                      value={webdavUrl}
+                      onChange={(e) => setWebdavUrl(e.target.value)}
+                      placeholder="https://cloud.example/remote.php/dav/files/user/CoreCapital"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="cc-wd-user">WebDAV Username (optional)</Label>
+                    <Input
+                      id="cc-wd-user"
+                      value={webdavUser}
+                      onChange={(e) => setWebdavUser(e.target.value)}
+                    />
+                  </div>
+                  {webdavUrl.trim() && (
+                    <div className="space-y-1">
+                      <Label htmlFor="cc-wd-pass">WebDAV Password</Label>
+                      <Input
+                        id="cc-wd-pass"
+                        type="password"
+                        value={webdavPass}
+                        onChange={(e) => setWebdavPass(e.target.value)}
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t">
+                  <Button type="submit" size="sm" disabled={isPending}>
+                    Save Cloud Credentials
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={isPending || (!cloudHasDropbox && !dropboxToken.trim())}
+                    onClick={() => handlePushCloudBackup("dropbox")}
+                  >
+                    Push to Dropbox
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={isPending || (!cloudHasGdrive && !gdriveToken.trim())}
+                    onClick={() => handlePushCloudBackup("gdrive")}
+                  >
+                    Push to Google Drive
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={isPending || !webdavUrl.trim()}
+                    onClick={() => handlePushCloudBackup("webdav")}
+                  >
+                    Push to WebDAV / Cloud
+                  </Button>
+                </div>
+
+                {lastCloudSyncAt && (
+                  <p className="text-[11px] text-muted-foreground">
+                    Last cloud push: {lastCloudProvider} ({formatDate(lastCloudSyncAt)})
+                  </p>
+                )}
+              </form>
+            </CardContent>
+          </Card>
+
+          {/* Restore / Merge JSON Backup */}
+          <Card className="border-border/60">
+            <CardHeader>
+              <CardTitle className="text-base">Restore or Merge CoreCapital JSON Backup</CardTitle>
+              <CardDescription className="text-xs">
+                Load a previously exported corecapital-v1 JSON backup file to replace or merge into your workspace.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleJsonImport} className="space-y-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs cursor-pointer hover:bg-muted">
+                    <Upload className="h-3.5 w-3.5" />
+                    <span>Load .json file</span>
+                    <input
+                      type="file"
+                      accept=".json,application/json"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const f = e.target.files?.[0];
+                        if (f) setJsonBackupText(await f.text());
+                      }}
+                    />
+                  </label>
+                  <select
+                    aria-label="JSON restore mode"
+                    value={jsonImportMode}
+                    onChange={(e) => setJsonImportMode(e.target.value as "replace" | "merge")}
+                    className="h-8 rounded-lg border border-input bg-background px-2.5 text-xs"
+                  >
+                    <option value="replace">Replace Workspace</option>
+                    <option value="merge">Merge Into Workspace</option>
+                  </select>
+                </div>
+                <Textarea
+                  rows={4}
+                  placeholder='Paste CoreCapital JSON backup ("schemaVersion": "corecapital-v1")...'
+                  value={jsonBackupText}
+                  onChange={(e) => setJsonBackupText(e.target.value)}
+                  required
+                />
+                <Button type="submit" disabled={isPending} size="sm" variant="outline">
+                  {jsonImportMode === "merge" ? "Merge JSON Backup" : "Restore Full JSON Backup"}
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* TAB 3: USER MANAGEMENT (ADMIN ONLY) */}
         {currentUser.role === "admin" && (
           <TabsContent value="users" className="space-y-4">
             <div className="flex items-center justify-between">

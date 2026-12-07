@@ -672,3 +672,131 @@ export function calculateAnnualizedSubscriptionCost(
       return Math.round(amount * 12 * 100) / 100;
   }
 }
+
+// ============================================================================
+// 5. ADF / DHA RENT ALLOWANCE (RA) CALCULATOR
+// ============================================================================
+export type DhaRaBedrooms = 1 | 2 | 3 | 4;
+export type DhaRaPresetKey = "aircraftman" | "custom";
+
+export const DEFAULT_DHA_CEILINGS_FN: Record<DhaRaBedrooms, number> = {
+  1: 920.0,
+  2: 1066.0,
+  3: 1184.0,
+  4: 1340.0,
+};
+
+export const AIRCRAFTMAN_CONTRIBUTIONS_FN: Record<DhaRaBedrooms, number> = {
+  1: 518.08,
+  2: 582.84,
+  3: 647.6,
+  4: 712.36,
+};
+
+export interface DhaRaInput {
+  weeklyRent: number;
+  bedrooms: DhaRaBedrooms;
+  ceilingFn?: number;
+  contributionMode?: DhaRaPresetKey;
+  customContributionFn?: number;
+  splitPeople?: number;
+}
+
+export interface DhaRaResult {
+  weeklyRent: number;
+  fortnightlyRent: number;
+  monthlyRent: number;
+  annualRent: number;
+  bedrooms: DhaRaBedrooms;
+  activeCeilingFn: number;
+  memberContributionFn: number;
+  applicableRentFn: number;
+  allowanceFn: number;
+  allowanceWeekly: number;
+  allowanceAnnual: number;
+  outOfPocketFn: number;
+  outOfPocketWeekly: number;
+  outOfPocketMonthly: number;
+  outOfPocketAnnual: number;
+  splitCount: number;
+  perPersonWeekly: number;
+  perPersonFortnightly: number;
+  isAboveCeiling: boolean;
+  aboveCeilingExcessFn: number;
+  effectiveSubsidyPct: number;
+}
+
+function roundCents(val: number): number {
+  return Math.round((val + Number.EPSILON) * 100) / 100;
+}
+
+/**
+ * Calculates ADF/DHA Rent Allowance (RA) payable, out-of-pocket costs,
+ * ceiling excess, and split-tenancy per-person costs from live inputs.
+ */
+export function calculateDhaRentAllowance(input: DhaRaInput): DhaRaResult {
+  const bedrooms: DhaRaBedrooms =
+    input.bedrooms === 1 || input.bedrooms === 2 || input.bedrooms === 3 || input.bedrooms === 4
+      ? input.bedrooms
+      : 3;
+
+  const weeklyRent = Number.isFinite(input.weeklyRent) ? Math.max(0, input.weeklyRent) : 0;
+  const fortnightlyRent = roundCents(weeklyRent * 2);
+  const monthlyRent = roundCents((weeklyRent * 52) / 12);
+  const annualRent = roundCents(weeklyRent * 52);
+
+  const activeCeilingFn =
+    input.ceilingFn !== undefined && Number.isFinite(input.ceilingFn)
+      ? Math.max(0, roundCents(input.ceilingFn))
+      : DEFAULT_DHA_CEILINGS_FN[bedrooms];
+
+  const memberContributionFn =
+    input.contributionMode === "custom" &&
+    input.customContributionFn !== undefined &&
+    Number.isFinite(input.customContributionFn)
+      ? Math.max(0, roundCents(input.customContributionFn))
+      : AIRCRAFTMAN_CONTRIBUTIONS_FN[bedrooms];
+
+  const applicableRentFn = roundCents(Math.min(fortnightlyRent, activeCeilingFn));
+  const allowanceFn = roundCents(Math.max(0, applicableRentFn - memberContributionFn));
+  const allowanceWeekly = roundCents(allowanceFn / 2);
+  const allowanceAnnual = roundCents(allowanceFn * 26);
+
+  const outOfPocketFn = roundCents(fortnightlyRent - allowanceFn);
+  const outOfPocketWeekly = roundCents(outOfPocketFn / 2);
+  const outOfPocketMonthly = roundCents((outOfPocketWeekly * 52) / 12);
+  const outOfPocketAnnual = roundCents(outOfPocketWeekly * 52);
+
+  const splitCount = Math.max(1, Math.round(Number.isFinite(input.splitPeople) ? (input.splitPeople as number) : 2));
+  const perPersonWeekly = roundCents(outOfPocketWeekly / splitCount);
+  const perPersonFortnightly = roundCents(outOfPocketFn / splitCount);
+
+  const isAboveCeiling = fortnightlyRent > activeCeilingFn;
+  const aboveCeilingExcessFn = roundCents(Math.max(0, fortnightlyRent - activeCeilingFn));
+  const effectiveSubsidyPct =
+    fortnightlyRent > 0 ? roundCents((allowanceFn / fortnightlyRent) * 100) : 0;
+
+  return {
+    weeklyRent: roundCents(weeklyRent),
+    fortnightlyRent,
+    monthlyRent,
+    annualRent,
+    bedrooms,
+    activeCeilingFn,
+    memberContributionFn,
+    applicableRentFn,
+    allowanceFn,
+    allowanceWeekly,
+    allowanceAnnual,
+    outOfPocketFn,
+    outOfPocketWeekly,
+    outOfPocketMonthly,
+    outOfPocketAnnual,
+    splitCount,
+    perPersonWeekly,
+    perPersonFortnightly,
+    isAboveCeiling,
+    aboveCeilingExcessFn,
+    effectiveSubsidyPct,
+  };
+}

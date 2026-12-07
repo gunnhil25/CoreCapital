@@ -22,6 +22,13 @@
       "when": 1795320717381,
       "tag": "0002_gifted_speedball",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796690000000,
+      "tag": "0003_cloud_backup_settings",
+      "breakpoints": true
     }
   ]
 }
