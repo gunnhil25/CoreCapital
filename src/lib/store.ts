@@ -17,6 +17,8 @@ import {
   cashFlowScheduledItems,
   propertyGoals,
   fhssContributions,
+  taxProfiles,
+  taxAssets,
 } from "@/db/schema";
 import { defaultAccounts, defaultCategories, defaultRules } from "./initial-data";
 import { computeDeduplicationHash } from "./csv-engine";
@@ -27,6 +29,12 @@ import {
   isAustralianStateCode,
   PropertyLocationCode,
 } from "./australian-finance";
+import {
+  isAtoDeductionCategory,
+  type AtoDeductionCategory,
+  type DepreciationMethod,
+  type HomeOfficeMethod,
+} from "./australian-tax";
 import { getSessionPayload, hashPassword } from "./auth";
 import { formatCategoryDisplayLabel } from "./category-utils";
 import {
@@ -126,6 +134,8 @@ export interface TransactionWithLedger {
   reversalReason?: string | null;
   deduplicationHash?: string | null;
   notes?: string | null;
+  taxDeductionCategory?: AtoDeductionCategory | null;
+  workUsePercent?: number;
   createdAt: string;
   ledgerEntries: {
     id: string;
@@ -304,7 +314,43 @@ interface InMemoryStoreState {
   cashFlowItems: CashFlowScheduledItemRecord[];
   goalConfigs: Map<string, PropertyGoalConfig>;
   fhssContributions: FhssContributionRecord[];
+  taxProfiles: TaxProfileRecord[];
+  taxAssets: TaxAssetRecord[];
   initializedForTest: boolean;
+}
+
+export interface TaxProfileRecord {
+  id: string;
+  userId: string;
+  financialYear: string;
+  grossIncomeOverride: number | null;
+  taxWithheld: number;
+  frankingCredits: number;
+  fitoOffset: number;
+  medicareExempt: boolean;
+  medicareDaysNotExempt: number;
+  homeOfficeMethod: HomeOfficeMethod;
+  wfhHours: number;
+  homeOfficeActualCost: number;
+  homeOfficeWorkPercent: number;
+  laundryLoads: number;
+  laundryMixed: boolean;
+  superNoticeSubmitted: boolean;
+  includeFhssConcessional: boolean;
+  notes: string | null;
+}
+
+export interface TaxAssetRecord {
+  id: string;
+  userId: string;
+  purchaseDate: string;
+  financialYear: string;
+  cost: number;
+  effectiveLifeYears: number;
+  method: DepreciationMethod;
+  workUsePercent: number;
+  description: string;
+  notes: string | null;
 }
 
 const globalForStore = globalThis as typeof globalThis & {
@@ -326,6 +372,8 @@ const memStore: InMemoryStoreState =
     cashFlowItems: [],
     goalConfigs: new Map<string, PropertyGoalConfig>(),
     fhssContributions: [],
+    taxProfiles: [],
+    taxAssets: [],
     initializedForTest: false,
   });
 
@@ -341,6 +389,8 @@ const inMemorySubscriptions = memStore.subscriptions;
 const inMemoryCashFlowItems = memStore.cashFlowItems;
 const inMemoryGoalConfigs = memStore.goalConfigs;
 const inMemoryFhssContributions = memStore.fhssContributions;
+const inMemoryTaxProfiles = memStore.taxProfiles;
+const inMemoryTaxAssets = memStore.taxAssets;
 
 function formatLocalIsoDate(date: Date): string {
   const y = date.getFullYear();
@@ -1283,6 +1333,8 @@ function wipeInMemoryUserWorkspace(userId: string): void {
   removeMatching(inMemorySubscriptions);
   removeMatching(inMemoryCashFlowItems);
   removeMatching(inMemoryFhssContributions);
+  removeMatching(inMemoryTaxProfiles);
+  removeMatching(inMemoryTaxAssets);
   removeMatching(inMemoryRules);
   removeMatching(inMemoryAccounts);
   removeMatching(inMemoryCategories);
@@ -1299,6 +1351,8 @@ async function wipeDbUserWorkspace(userId: string): Promise<void> {
   await db.delete(cashFlowScheduledItems).where(eq(cashFlowScheduledItems.userId, dbUserId));
   await db.delete(propertyGoals).where(eq(propertyGoals.userId, dbUserId));
   await db.delete(fhssContributions).where(eq(fhssContributions.userId, dbUserId));
+  await db.delete(taxProfiles).where(eq(taxProfiles.userId, dbUserId));
+  await db.delete(taxAssets).where(eq(taxAssets.userId, dbUserId));
   await db.delete(classificationRules).where(eq(classificationRules.userId, dbUserId));
   await db.delete(accounts).where(eq(accounts.userId, dbUserId));
   await db.delete(categories).where(eq(categories.userId, dbUserId));
@@ -1474,6 +1528,8 @@ async function insertDbTransactionWithLedger(
     reversalReason: tx.reversalReason || null,
     deduplicationHash: tx.deduplicationHash || null,
     notes: tx.notes || null,
+    taxDeductionCategory: tx.taxDeductionCategory || null,
+    workUsePercent: (tx.workUsePercent ?? 100).toFixed(2),
     createdAt: new Date(tx.createdAt),
   });
 
@@ -1776,6 +1832,8 @@ export const store = {
     inMemoryCashFlowItems.length = 0;
     inMemoryGoalConfigs.clear();
     inMemoryFhssContributions.length = 0;
+    inMemoryTaxProfiles.length = 0;
+    inMemoryTaxAssets.length = 0;
   },
 
   getAccounts: async (explicitUserId?: string): Promise<AccountRecord[]> => {
@@ -2015,6 +2073,13 @@ export const store = {
         reversalReason: t.reversalReason,
         deduplicationHash: t.deduplicationHash,
         notes: t.notes,
+        taxDeductionCategory: isAtoDeductionCategory(t.taxDeductionCategory)
+          ? t.taxDeductionCategory
+          : null,
+        workUsePercent:
+          t.workUsePercent !== null && t.workUsePercent !== undefined
+            ? parseFloat(t.workUsePercent)
+            : 100,
         createdAt: t.createdAt.toISOString(),
         ledgerEntries: entryMap.get(t.id) || [],
       }));
@@ -3151,6 +3216,338 @@ export const store = {
     );
     if (idx !== -1) {
       inMemoryFhssContributions.splice(idx, 1);
+    }
+  },
+
+  updateTransactionTaxTag: async (
+    transactionId: string,
+    taxDeductionCategory: AtoDeductionCategory | null,
+    workUsePercent: number,
+    explicitUserId?: string
+  ): Promise<TransactionWithLedger | null> => {
+    const userId = await store.resolveActiveUserId(explicitUserId);
+    if (!userId) {
+      throw new Error("Authentication required.");
+    }
+    const clampedPct = Math.max(0, Math.min(100, Number.isFinite(workUsePercent) ? workUsePercent : 100));
+
+    if (await isDbReady()) {
+      const dbTxId = toUuid(transactionId);
+      const dbUserId = toUuid(userId);
+      const updated = await db
+        .update(transactions)
+        .set({
+          taxDeductionCategory,
+          workUsePercent: clampedPct.toFixed(2),
+          updatedAt: new Date(),
+        })
+        .where(and(eq(transactions.id, dbTxId), eq(transactions.userId, dbUserId)))
+        .returning({ id: transactions.id });
+
+      if (updated.length === 0) return null;
+
+      await db.insert(auditLogs).values({
+        id: crypto.randomUUID(),
+        userId: dbUserId,
+        entityType: "transaction",
+        entityId: dbTxId,
+        action: "UPDATE_METADATA",
+        newState: { taxDeductionCategory, workUsePercent: clampedPct },
+        reason: taxDeductionCategory
+          ? `Tagged transaction as ATO ${taxDeductionCategory} (${clampedPct}% work use)`
+          : "Cleared ATO tax deduction tag",
+      });
+
+      return (await store.getTransactionById(transactionId, userId)) || null;
+    }
+
+    const tx = inMemoryTransactions.find(
+      (t) => t.id === transactionId && t.userId === userId
+    );
+    if (!tx) return null;
+
+    tx.taxDeductionCategory = taxDeductionCategory;
+    tx.workUsePercent = clampedPct;
+
+    inMemoryAuditLogs.unshift({
+      id: crypto.randomUUID(),
+      userId,
+      entityType: "transaction",
+      entityId: tx.id,
+      action: "UPDATE_METADATA",
+      reason: taxDeductionCategory
+        ? `Tagged transaction as ATO ${taxDeductionCategory} (${clampedPct}% work use)`
+        : "Cleared ATO tax deduction tag",
+      timestamp: new Date().toISOString(),
+    });
+
+    return tx;
+  },
+
+  getTaxProfile: async (
+    financialYear: string,
+    explicitUserId?: string
+  ): Promise<TaxProfileRecord | null> => {
+    const userId = await store.resolveActiveUserId(explicitUserId);
+    if (!userId) return null;
+
+    if (await isDbReady()) {
+      const rows = await db
+        .select()
+        .from(taxProfiles)
+        .where(
+          and(
+            eq(taxProfiles.userId, toUuid(userId)),
+            eq(taxProfiles.financialYear, financialYear)
+          )
+        )
+        .limit(1);
+      if (rows.length === 0) return null;
+      const r = rows[0];
+      return {
+        id: r.id,
+        userId: r.userId,
+        financialYear: r.financialYear,
+        grossIncomeOverride:
+          r.grossIncomeOverride !== null ? parseFloat(r.grossIncomeOverride) : null,
+        taxWithheld: parseFloat(r.taxWithheld),
+        frankingCredits: parseFloat(r.frankingCredits),
+        fitoOffset: parseFloat(r.fitoOffset),
+        medicareExempt: r.medicareExempt,
+        medicareDaysNotExempt: r.medicareDaysNotExempt,
+        homeOfficeMethod:
+          r.homeOfficeMethod === "actualCost" ? "actualCost" : "fixedRate",
+        wfhHours: parseFloat(r.wfhHours),
+        homeOfficeActualCost: parseFloat(r.homeOfficeActualCost),
+        homeOfficeWorkPercent: parseFloat(r.homeOfficeWorkPercent),
+        laundryLoads: r.laundryLoads,
+        laundryMixed: r.laundryMixed,
+        superNoticeSubmitted: r.superNoticeSubmitted,
+        includeFhssConcessional: r.includeFhssConcessional,
+        notes: r.notes,
+      };
+    }
+
+    return (
+      inMemoryTaxProfiles.find(
+        (p) => p.userId === userId && p.financialYear === financialYear
+      ) || null
+    );
+  },
+
+  getAllTaxProfiles: async (explicitUserId?: string): Promise<TaxProfileRecord[]> => {
+    const userId = await store.resolveActiveUserId(explicitUserId);
+    if (!userId) return [];
+
+    if (await isDbReady()) {
+      const rows = await db
+        .select()
+        .from(taxProfiles)
+        .where(eq(taxProfiles.userId, toUuid(userId)))
+        .orderBy(desc(taxProfiles.financialYear));
+      return rows.map((r) => ({
+        id: r.id,
+        userId: r.userId,
+        financialYear: r.financialYear,
+        grossIncomeOverride:
+          r.grossIncomeOverride !== null ? parseFloat(r.grossIncomeOverride) : null,
+        taxWithheld: parseFloat(r.taxWithheld),
+        frankingCredits: parseFloat(r.frankingCredits),
+        fitoOffset: parseFloat(r.fitoOffset),
+        medicareExempt: r.medicareExempt,
+        medicareDaysNotExempt: r.medicareDaysNotExempt,
+        homeOfficeMethod:
+          r.homeOfficeMethod === "actualCost" ? "actualCost" : "fixedRate",
+        wfhHours: parseFloat(r.wfhHours),
+        homeOfficeActualCost: parseFloat(r.homeOfficeActualCost),
+        homeOfficeWorkPercent: parseFloat(r.homeOfficeWorkPercent),
+        laundryLoads: r.laundryLoads,
+        laundryMixed: r.laundryMixed,
+        superNoticeSubmitted: r.superNoticeSubmitted,
+        includeFhssConcessional: r.includeFhssConcessional,
+        notes: r.notes,
+      }));
+    }
+
+    return inMemoryTaxProfiles
+      .filter((p) => p.userId === userId)
+      .sort((a, b) => b.financialYear.localeCompare(a.financialYear));
+  },
+
+  saveTaxProfile: async (
+    input: Omit<TaxProfileRecord, "id" | "userId"> & { id?: string },
+    explicitUserId?: string
+  ): Promise<TaxProfileRecord> => {
+    const userId = await store.resolveActiveUserId(explicitUserId);
+    if (!userId) {
+      throw new Error("Authentication required.");
+    }
+
+    if (await isDbReady()) {
+      const dbUserId = toUuid(userId);
+      const existing = await db
+        .select({ id: taxProfiles.id })
+        .from(taxProfiles)
+        .where(
+          and(
+            eq(taxProfiles.userId, dbUserId),
+            eq(taxProfiles.financialYear, input.financialYear)
+          )
+        )
+        .limit(1);
+
+      const values = {
+        grossIncomeOverride:
+          input.grossIncomeOverride !== null && Number.isFinite(input.grossIncomeOverride)
+            ? input.grossIncomeOverride.toFixed(2)
+            : null,
+        taxWithheld: input.taxWithheld.toFixed(2),
+        frankingCredits: input.frankingCredits.toFixed(2),
+        fitoOffset: input.fitoOffset.toFixed(2),
+        medicareExempt: input.medicareExempt,
+        medicareDaysNotExempt: Math.max(0, Math.min(365, Math.round(input.medicareDaysNotExempt))),
+        homeOfficeMethod: input.homeOfficeMethod,
+        wfhHours: input.wfhHours.toFixed(2),
+        homeOfficeActualCost: input.homeOfficeActualCost.toFixed(2),
+        homeOfficeWorkPercent: input.homeOfficeWorkPercent.toFixed(2),
+        laundryLoads: Math.max(0, Math.floor(input.laundryLoads)),
+        laundryMixed: input.laundryMixed,
+        superNoticeSubmitted: input.superNoticeSubmitted,
+        includeFhssConcessional: input.includeFhssConcessional,
+        notes: input.notes || null,
+        updatedAt: new Date(),
+      };
+
+      let recordId: string;
+      if (existing.length > 0) {
+        recordId = existing[0].id;
+        await db
+          .update(taxProfiles)
+          .set(values)
+          .where(eq(taxProfiles.id, recordId));
+      } else {
+        recordId = input.id ? toUuid(input.id) : crypto.randomUUID();
+        await db.insert(taxProfiles).values({
+          id: recordId,
+          userId: dbUserId,
+          financialYear: input.financialYear,
+          ...values,
+        });
+      }
+
+      return {
+        ...input,
+        id: recordId,
+        userId: dbUserId,
+      };
+    }
+
+    const existingIdx = inMemoryTaxProfiles.findIndex(
+      (p) => p.userId === userId && p.financialYear === input.financialYear
+    );
+    const saved: TaxProfileRecord = {
+      ...input,
+      id: existingIdx !== -1 ? inMemoryTaxProfiles[existingIdx].id : input.id || crypto.randomUUID(),
+      userId,
+    };
+    if (existingIdx !== -1) {
+      inMemoryTaxProfiles[existingIdx] = saved;
+    } else {
+      inMemoryTaxProfiles.push(saved);
+    }
+    return saved;
+  },
+
+  getTaxAssets: async (explicitUserId?: string): Promise<TaxAssetRecord[]> => {
+    const userId = await store.resolveActiveUserId(explicitUserId);
+    if (!userId) return [];
+
+    if (await isDbReady()) {
+      const rows = await db
+        .select()
+        .from(taxAssets)
+        .where(eq(taxAssets.userId, toUuid(userId)))
+        .orderBy(desc(taxAssets.purchaseDate));
+      return rows.map((r) => ({
+        id: r.id,
+        userId: r.userId,
+        purchaseDate: r.purchaseDate,
+        financialYear: r.financialYear,
+        cost: parseFloat(r.cost),
+        effectiveLifeYears: parseFloat(r.effectiveLifeYears),
+        method: r.method === "primeCost" ? "primeCost" : "diminishing",
+        workUsePercent: parseFloat(r.workUsePercent),
+        description: r.description,
+        notes: r.notes,
+      }));
+    }
+
+    return inMemoryTaxAssets
+      .filter((a) => a.userId === userId)
+      .sort((a, b) => b.purchaseDate.localeCompare(a.purchaseDate));
+  },
+
+  addTaxAsset: async (
+    asset: Omit<TaxAssetRecord, "id" | "userId"> & { id?: string },
+    explicitUserId?: string
+  ): Promise<TaxAssetRecord> => {
+    const userId = await store.resolveActiveUserId(explicitUserId);
+    if (!userId) {
+      throw new Error("Authentication required.");
+    }
+
+    const id = asset.id ? toUuid(asset.id) : crypto.randomUUID();
+    const record: TaxAssetRecord = {
+      ...asset,
+      id,
+      userId,
+      notes: asset.notes || null,
+    };
+
+    if (await isDbReady()) {
+      const dbUserId = toUuid(userId);
+      await db.insert(taxAssets).values({
+        id,
+        userId: dbUserId,
+        purchaseDate: record.purchaseDate,
+        financialYear: record.financialYear,
+        cost: record.cost.toFixed(2),
+        effectiveLifeYears: record.effectiveLifeYears.toFixed(2),
+        method: record.method,
+        workUsePercent: record.workUsePercent.toFixed(2),
+        description: record.description,
+        notes: record.notes,
+      });
+      return { ...record, userId: dbUserId };
+    }
+
+    inMemoryTaxAssets.push(record);
+    return record;
+  },
+
+  deleteTaxAsset: async (id: string, explicitUserId?: string): Promise<void> => {
+    const userId = await store.resolveActiveUserId(explicitUserId);
+    if (!userId) {
+      throw new Error("Authentication required.");
+    }
+
+    if (await isDbReady()) {
+      await db
+        .delete(taxAssets)
+        .where(
+          and(
+            eq(taxAssets.id, toUuid(id)),
+            eq(taxAssets.userId, toUuid(userId))
+          )
+        );
+      return;
+    }
+
+    const idx = inMemoryTaxAssets.findIndex(
+      (a) => a.id === id && a.userId === userId
+    );
+    if (idx !== -1) {
+      inMemoryTaxAssets.splice(idx, 1);
     }
   },
 

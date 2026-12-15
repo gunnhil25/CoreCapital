@@ -1,4 +1,9 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+
+vi.mock("next/cache", () => ({
+  revalidatePath: vi.fn(),
+}));
+
 import {
   buildAtoDeductionsCsv,
   buildDepreciationScheduleCsv,
@@ -24,6 +29,15 @@ import {
   isDateInFY,
   type TaxDepreciatingAsset,
 } from "@/lib/australian-tax";
+import {
+  createTaxAssetAction,
+  deleteTaxAssetAction,
+  exportTaxPackAction,
+  getTaxWorkspaceDataAction,
+  saveTaxProfileAction,
+  tagTransactionForTaxAction,
+} from "@/actions/tax";
+import { createTransactionAction, getAccountsAction } from "@/actions/transactions";
 
 describe("Australian Financial Year Utilities", () => {
   it("assigns dates across the 30 June / 1 July boundary to the right FY", () => {
@@ -271,5 +285,85 @@ describe("ATO Tax-Pack CSV & Printable HTML Exports", () => {
     const html = generatePrintableTaxSummaryHtml(summary, "AUD");
     expect(html).toContain("FY 2024–25 ATO Tax Summary Pack");
     expect(html).toContain("Estimated Refund");
+  });
+});
+
+describe("Tax Server Actions & CoreCapital Store Integration", () => {
+  it("persists FY tax profiles, tags ledger transactions, calculates asset depreciation into tax summary, and exports tax packs", async () => {
+    const accounts = await getAccountsAction();
+    expect(accounts.length).toBeGreaterThan(0);
+
+    // 1. Create a work expense in FY 2024-25 and tag it as D5 (75% work use)
+    const txRes = await createTransactionAction({
+      accountId: accounts[0].id,
+      date: "2025-02-15",
+      amount: -400,
+      cleanDescription: "Ergonomic Keyboard & Mouse",
+      merchant: "JB Hi-Fi",
+    });
+    expect(txRes.success).toBe(true);
+    expect(txRes.transaction?.id).toBeDefined();
+
+    const tagRes = await tagTransactionForTaxAction({
+      transactionId: txRes.transaction!.id,
+      taxDeductionCategory: "D5",
+      workUsePercent: 75,
+    });
+    expect(tagRes.success).toBe(true);
+
+    // 2. Save FY 2024-25 tax profile with Medicare exemption, WFH hours & laundry
+    const profileRes = await saveTaxProfileAction({
+      financialYear: "2024-25",
+      grossIncomeOverride: 100000,
+      taxWithheld: 23000,
+      frankingCredits: 0,
+      fitoOffset: 0,
+      medicareExempt: true,
+      medicareDaysNotExempt: 0,
+      homeOfficeMethod: "fixedRate",
+      wfhHours: 100, // 100 * $0.70 = $70
+      homeOfficeActualCost: 0,
+      homeOfficeWorkPercent: 0,
+      laundryLoads: 50, // 50 * $1.00 = $50
+      laundryMixed: false,
+      superNoticeSubmitted: false,
+      includeFhssConcessional: true,
+    });
+    expect(profileRes.success).toBe(true);
+
+    // 3. Add a depreciating laptop ($2,000, 4 yrs, Diminishing Value, 80% work use -> $800 claimable in FY 2024-25)
+    const assetRes = await createTaxAssetAction({
+      purchaseDate: "2024-07-01",
+      cost: 2000,
+      effectiveLifeYears: 4,
+      method: "diminishing",
+      workUsePercent: 80,
+      description: "MacBook Pro Work",
+    });
+    expect(assetRes.success).toBe(true);
+    expect(assetRes.asset?.id).toBeDefined();
+
+    // 4. Verify workspace aggregates ledger + WFH + laundry + asset depreciation
+    const workspace = await getTaxWorkspaceDataAction("2024-25");
+    expect(workspace.effectiveGrossIncome).toBe(100000);
+    // Deductions: $300 (75% of $400) + $70 (WFH) + $50 (Laundry) + $800 (Asset) = $1,220
+    expect(workspace.totalAssetClaimableFy).toBe(800);
+    expect(workspace.summary.totalDeductions).toBe(1220);
+    expect(workspace.summary.medicareLevy).toBe(0);
+    expect(workspace.summary.taxableIncome).toBe(98780);
+
+    // 5. Verify exports
+    const csvExport = await exportTaxPackAction("2024-25", "deductions_csv");
+    expect(csvExport.success).toBe(true);
+    expect(csvExport.content).toContain("Ergonomic Keyboard & Mouse");
+    expect(csvExport.content).toContain("MacBook Pro Work");
+
+    const htmlExport = await exportTaxPackAction("2024-25", "summary_html");
+    expect(htmlExport.success).toBe(true);
+    expect(htmlExport.content).toContain("FY 2024–25 ATO Tax Summary Pack");
+
+    // 6. Clean up asset
+    const delRes = await deleteTaxAssetAction(assetRes.asset!.id);
+    expect(delRes.success).toBe(true);
   });
 });

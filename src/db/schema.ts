@@ -182,6 +182,8 @@ export const transactions = pgTable(
     deduplicationHash: varchar("deduplication_hash", { length: 128 }), // SHA-256 (accountId + date + amount + rawDescription)
     notes: text("notes"),
     tags: text("tags").array(), // PostgreSQL text array
+    taxDeductionCategory: varchar("tax_deduction_category", { length: 10 }), // ATO label: 'D1' | 'D2' | 'D3' | 'D4' | 'D5' | 'D9' | 'D12'
+    workUsePercent: numeric("work_use_percent", { precision: 5, scale: 2 }).default("100.00").notNull(),
     receiptScanId: uuid("receipt_scan_id"), // Optional receipt scan linkage
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
@@ -500,6 +502,68 @@ export const openBankingConnections = pgTable(
 );
 
 // ============================================================================
+// 17. AUSTRALIAN TAX PROFILES (Per-FY Tax Settings, Offsets & Calculators)
+// ============================================================================
+export const taxProfiles = pgTable(
+  "tax_profiles",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .references(() => users.id, { onDelete: "cascade" })
+      .notNull(),
+    financialYear: varchar("financial_year", { length: 10 }).notNull(), // e.g. '2024-25'
+    grossIncomeOverride: numeric("gross_income_override", { precision: 12, scale: 2 }), // null = auto-sum ledger income
+    taxWithheld: numeric("tax_withheld", { precision: 12, scale: 2 }).default("0.00").notNull(),
+    frankingCredits: numeric("franking_credits", { precision: 12, scale: 2 }).default("0.00").notNull(),
+    fitoOffset: numeric("fito_offset", { precision: 12, scale: 2 }).default("0.00").notNull(),
+    medicareExempt: boolean("medicare_exempt").default(false).notNull(),
+    medicareDaysNotExempt: integer("medicare_days_not_exempt").default(365).notNull(),
+    homeOfficeMethod: varchar("home_office_method", { length: 20 }).default("fixedRate").notNull(), // 'fixedRate' | 'actualCost'
+    wfhHours: numeric("wfh_hours", { precision: 8, scale: 2 }).default("0.00").notNull(),
+    homeOfficeActualCost: numeric("home_office_actual_cost", { precision: 12, scale: 2 }).default("0.00").notNull(),
+    homeOfficeWorkPercent: numeric("home_office_work_percent", { precision: 5, scale: 2 }).default("0.00").notNull(),
+    laundryLoads: integer("laundry_loads").default(0).notNull(),
+    laundryMixed: boolean("laundry_mixed").default(false).notNull(),
+    superNoticeSubmitted: boolean("super_notice_submitted").default(false).notNull(),
+    includeFhssConcessional: boolean("include_fhss_concessional").default(true).notNull(),
+    notes: text("notes"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("tax_profiles_user_fy_idx").on(table.userId, table.financialYear),
+    index("tax_profiles_user_idx").on(table.userId),
+  ]
+);
+
+// ============================================================================
+// 18. TAX DEPRECIATING ASSETS (> $300 Capital Equipment Schedules)
+// ============================================================================
+export const taxAssets = pgTable(
+  "tax_assets",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .references(() => users.id, { onDelete: "cascade" })
+      .notNull(),
+    purchaseDate: date("purchase_date", { mode: "string" }).notNull(),
+    financialYear: varchar("financial_year", { length: 10 }).notNull(), // Purchase FY
+    cost: numeric("cost", { precision: 12, scale: 2 }).notNull(),
+    effectiveLifeYears: numeric("effective_life_years", { precision: 5, scale: 2 }).notNull(),
+    method: varchar("method", { length: 20 }).default("diminishing").notNull(), // 'diminishing' | 'primeCost'
+    workUsePercent: numeric("work_use_percent", { precision: 5, scale: 2 }).default("100.00").notNull(),
+    description: varchar("description", { length: 255 }).notNull(),
+    notes: text("notes"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("tax_assets_user_idx").on(table.userId),
+    index("tax_assets_fy_idx").on(table.financialYear),
+  ]
+);
+
+// ============================================================================
 // RELATIONS DEFINITIONS (Drizzle ORM Query API)
 // ============================================================================
 export const usersRelations = relations(users, ({ many, one }) => ({
@@ -514,6 +578,8 @@ export const usersRelations = relations(users, ({ many, one }) => ({
   budgets: many(budgets),
   receiptScans: many(receiptScans),
   openBankingConnections: many(openBankingConnections),
+  taxProfiles: many(taxProfiles),
+  taxAssets: many(taxAssets),
 }));
 
 export const accountsRelations = relations(accounts, ({ one, many }) => ({
@@ -678,6 +744,20 @@ export const receiptScansRelations = relations(receiptScans, ({ one }) => ({
 export const openBankingConnectionsRelations = relations(openBankingConnections, ({ one }) => ({
   user: one(users, {
     fields: [openBankingConnections.userId],
+    references: [users.id],
+  }),
+}));
+
+export const taxProfilesRelations = relations(taxProfiles, ({ one }) => ({
+  user: one(users, {
+    fields: [taxProfiles.userId],
+    references: [users.id],
+  }),
+}));
+
+export const taxAssetsRelations = relations(taxAssets, ({ one }) => ({
+  user: one(users, {
+    fields: [taxAssets.userId],
     references: [users.id],
   }),
 }));
