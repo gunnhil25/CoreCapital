@@ -9,8 +9,11 @@ import type {
   PropertyGoalConfig,
   RuleRecord,
   SubscriptionItem,
+  TaxAssetRecord,
+  TaxProfileRecord,
   TransactionWithLedger,
 } from "@/lib/store";
+import type { AtoDeductionCategory } from "@/lib/australian-tax";
 import { formatCurrency, formatDate } from "@/lib/utils";
 
 export interface CloudBackupConfig {
@@ -69,6 +72,8 @@ export interface CoreCapitalBackupPayload {
   cashFlowItems: CashFlowScheduledItemRecord[];
   propertyGoal: PropertyGoalConfig | null;
   fhssContributions: FhssContributionRecord[];
+  taxProfiles?: TaxProfileRecord[];
+  taxAssets?: TaxAssetRecord[];
 }
 
 export interface ServerSnapshotMeta {
@@ -93,6 +98,8 @@ export interface OfflineSyncMutation {
     isSplit?: boolean;
     splits?: Array<{ categoryId: string; amount: number; description?: string }>;
     notes?: string;
+    taxDeductionCategory?: AtoDeductionCategory | null;
+    workUsePercent?: number;
   };
 }
 

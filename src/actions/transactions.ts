@@ -15,6 +15,10 @@ import {
   buildSingleTransactionRuleSuggestion,
   type LearnOnEditSuggestion,
 } from "@/lib/rule-engine";
+import {
+  isAtoDeductionCategory,
+  type AtoDeductionCategory,
+} from "@/lib/australian-tax";
 
 export interface SplitItemInput {
   categoryId: string;
@@ -33,6 +37,8 @@ export interface CreateTransactionInput {
   isSplit?: boolean;
   splits?: SplitItemInput[]; // used for split transaction
   notes?: string;
+  taxDeductionCategory?: AtoDeductionCategory | null;
+  workUsePercent?: number;
 }
 
 export interface EditTransactionInput {
@@ -46,6 +52,8 @@ export interface EditTransactionInput {
   isSplit?: boolean;
   splits?: SplitItemInput[];
   notes?: string;
+  taxDeductionCategory?: AtoDeductionCategory | null;
+  workUsePercent?: number;
   editReason?: string;
 }
 
@@ -93,6 +101,7 @@ function revalidateLedgerDependentPaths() {
   revalidatePath("/property-goals");
   revalidatePath("/cash-flow");
   revalidatePath("/subscriptions");
+  revalidatePath("/tax");
   revalidatePath("/");
 }
 
@@ -310,6 +319,13 @@ export async function createTransactionAction(input: CreateTransactionInput) {
       isReversal: false,
       deduplicationHash,
       notes: notes?.trim() || null,
+      taxDeductionCategory: isAtoDeductionCategory(input.taxDeductionCategory)
+        ? input.taxDeductionCategory
+        : null,
+      workUsePercent:
+        input.workUsePercent !== undefined && Number.isFinite(input.workUsePercent)
+          ? Math.max(0, Math.min(100, input.workUsePercent))
+          : 100,
       createdAt: new Date().toISOString(),
       ledgerEntries: built.entries,
     };
@@ -469,6 +485,18 @@ export async function editTransactionAction(input: EditTransactionInput) {
     const resolvedNotes =
       notes !== undefined ? notes.trim() || null : originalTx.notes ?? null;
 
+    const resolvedTaxCategory =
+      input.taxDeductionCategory !== undefined
+        ? isAtoDeductionCategory(input.taxDeductionCategory)
+          ? input.taxDeductionCategory
+          : null
+        : originalTx.taxDeductionCategory ?? null;
+
+    const resolvedWorkUsePct =
+      input.workUsePercent !== undefined && Number.isFinite(input.workUsePercent)
+        ? Math.max(0, Math.min(100, input.workUsePercent))
+        : originalTx.workUsePercent ?? 100;
+
     const replacementTx: TransactionWithLedger = {
       id: replacementTxId,
       userId: account.userId,
@@ -486,6 +514,8 @@ export async function editTransactionAction(input: EditTransactionInput) {
       isReversal: false,
       deduplicationHash: computeDeduplicationHash(accountId, date, amount, trimmedDesc),
       notes: resolvedNotes,
+      taxDeductionCategory: resolvedTaxCategory,
+      workUsePercent: resolvedWorkUsePct,
       createdAt: replacementCreatedAt,
       ledgerEntries: built.entries,
     };

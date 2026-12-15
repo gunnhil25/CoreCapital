@@ -4717,6 +4717,8 @@ export const store = {
       allCashFlowItems,
       propertyGoal,
       allFhss,
+      allTaxProfiles,
+      allTaxAssets,
     ] = await Promise.all([
       store.getUserById(userId),
       store.getAllAccounts(userId),
@@ -4728,6 +4730,8 @@ export const store = {
       store.getCashFlowScheduledItems(userId),
       store.getPropertyGoalConfig(userId),
       store.getFhssContributions(userId),
+      store.getAllTaxProfiles(userId),
+      store.getTaxAssets(userId),
     ]);
 
     return {
@@ -4743,6 +4747,8 @@ export const store = {
       cashFlowItems: allCashFlowItems,
       propertyGoal,
       fhssContributions: allFhss,
+      taxProfiles: allTaxProfiles,
+      taxAssets: allTaxAssets,
     };
   },
 
@@ -5058,6 +5064,26 @@ export const store = {
         }
       }
 
+      if (Array.isArray(payload.taxProfiles)) {
+        const existingProfiles = mode === "merge" ? await store.getAllTaxProfiles(userId) : [];
+        const existingFys = new Set(existingProfiles.map((p) => p.financialYear));
+        for (const tp of payload.taxProfiles) {
+          if (mode === "merge" && existingFys.has(tp.financialYear)) continue;
+          const { userId: _u, ...rest } = tp;
+          await store.saveTaxProfile(rest, userId);
+        }
+      }
+
+      if (Array.isArray(payload.taxAssets)) {
+        const existingAssets = mode === "merge" ? await store.getTaxAssets(userId) : [];
+        const existingAssetIds = new Set(existingAssets.map((a) => toUuid(a.id)));
+        for (const ta of payload.taxAssets) {
+          if (mode === "merge" && existingAssetIds.has(toUuid(ta.id))) continue;
+          const { userId: _u, ...rest } = ta;
+          await store.addTaxAsset(rest, userId);
+        }
+      }
+
       await db.insert(auditLogs).values({
         id: crypto.randomUUID(),
         userId: dbUserId,
@@ -5206,6 +5232,26 @@ export const store = {
       inMemoryGoalConfigs.set(userId, { ...payload.propertyGoal, userId });
     }
 
+    if (Array.isArray(payload.taxProfiles)) {
+      const existingFys = new Set(
+        inMemoryTaxProfiles.filter((p) => p.userId === userId).map((p) => p.financialYear)
+      );
+      for (const tp of payload.taxProfiles) {
+        if (mode === "merge" && existingFys.has(tp.financialYear)) continue;
+        inMemoryTaxProfiles.push({ ...tp, userId });
+      }
+    }
+
+    if (Array.isArray(payload.taxAssets)) {
+      const existingAssetIds = new Set(
+        inMemoryTaxAssets.filter((a) => a.userId === userId).map((a) => a.id)
+      );
+      for (const ta of payload.taxAssets) {
+        if (mode === "merge" && existingAssetIds.has(ta.id)) continue;
+        inMemoryTaxAssets.push({ ...ta, userId });
+      }
+    }
+
     inMemoryAuditLogs.unshift({
       id: crypto.randomUUID(),
       userId,
@@ -5331,6 +5377,13 @@ export const store = {
           p.cleanDescription.trim()
         ),
         notes: p.notes?.trim() || "Synced from offline PWA outbox",
+        taxDeductionCategory: isAtoDeductionCategory(p.taxDeductionCategory)
+          ? p.taxDeductionCategory
+          : null,
+        workUsePercent:
+          p.workUsePercent !== undefined && Number.isFinite(p.workUsePercent)
+            ? Math.max(0, Math.min(100, p.workUsePercent))
+            : 100,
         createdAt: mut.createdAt || new Date().toISOString(),
         ledgerEntries: ledgerRows,
       };

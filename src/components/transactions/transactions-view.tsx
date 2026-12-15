@@ -52,6 +52,11 @@ import {
   reverseTransactionAction,
 } from "@/actions/transactions";
 import { AuditLogItem, TransactionWithLedger } from "@/lib/store";
+import {
+  ATO_CATEGORY_LABELS,
+  ATO_DEDUCTION_CATEGORIES,
+  type AtoDeductionCategory,
+} from "@/lib/australian-tax";
 
 type SortKey =
   | "date_desc"
@@ -206,6 +211,8 @@ export function TransactionsView({
     { categoryId: defaultCat1, amount: "", description: "" },
     { categoryId: defaultCat2, amount: "", description: "" },
   ]);
+  const [taxDeductionCategory, setTaxDeductionCategory] = useState<AtoDeductionCategory | "">("");
+  const [workUsePercent, setWorkUsePercent] = useState("100");
 
   // Reversal Modal State
   const [isReversalOpen, setIsReversalOpen] = useState(false);
@@ -240,6 +247,8 @@ export function TransactionsView({
     setCleanDescription("");
     setMerchant("");
     setNotes("");
+    setTaxDeductionCategory("");
+    setWorkUsePercent("100");
     setEditReason("");
     setCategoryId(defaultCat1);
     setIsSplitMode(false);
@@ -261,6 +270,8 @@ export function TransactionsView({
     setCleanDescription(tx.cleanDescription);
     setMerchant(tx.merchant || "");
     setNotes(tx.notes || "");
+    setTaxDeductionCategory(tx.taxDeductionCategory || "");
+    setWorkUsePercent(String(tx.workUsePercent ?? 100));
     setEditReason("");
 
     if (tx.isSplit && tx.ledgerEntries.length >= 2) {
@@ -592,6 +603,8 @@ export function TransactionsView({
           isSplit: isSplitMode,
           splits: splitPayload,
           notes,
+          taxDeductionCategory: taxDeductionCategory || null,
+          workUsePercent: Math.max(0, Math.min(100, parseFloat(workUsePercent) || 100)),
           editReason,
         });
 
@@ -626,6 +639,8 @@ export function TransactionsView({
             isSplit: isSplitMode,
             splits: splitPayload,
             notes,
+            taxDeductionCategory: taxDeductionCategory || null,
+            workUsePercent: Math.max(0, Math.min(100, parseFloat(workUsePercent) || 100)),
           },
         },
         () =>
@@ -639,6 +654,8 @@ export function TransactionsView({
             isSplit: isSplitMode,
             splits: splitPayload,
             notes,
+            taxDeductionCategory: taxDeductionCategory || null,
+            workUsePercent: Math.max(0, Math.min(100, parseFloat(workUsePercent) || 100)),
           })
       );
 
@@ -1076,6 +1093,18 @@ export function TransactionsView({
                                   className="text-[9px] px-1 py-0 border-indigo-500/40 text-indigo-500"
                                 >
                                   Edited
+                                </Badge>
+                              )}
+                              {tx.taxDeductionCategory && (
+                                <Badge
+                                  variant="outline"
+                                  className="text-[9px] px-1.5 py-0 border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-mono"
+                                  title={`${ATO_CATEGORY_LABELS[tx.taxDeductionCategory]} (${tx.workUsePercent ?? 100}% work use)`}
+                                >
+                                  ATO {tx.taxDeductionCategory}
+                                  {(tx.workUsePercent ?? 100) < 100
+                                    ? ` · ${tx.workUsePercent}%`
+                                    : ""}
                                 </Badge>
                               )}
                             </div>
@@ -1684,6 +1713,42 @@ export function TransactionsView({
                   />
                 </div>
               </div>
+
+              {/* Optional ATO Tax Deduction Tag */}
+              {txType === "expense" && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t">
+                  <div className="sm:col-span-2 space-y-1">
+                    <Label>ATO Tax Deduction Tag (optional)</Label>
+                    <select
+                      value={taxDeductionCategory}
+                      onChange={(e) =>
+                        setTaxDeductionCategory(e.target.value as AtoDeductionCategory | "")
+                      }
+                      className={SELECT_CLS}
+                    >
+                      <option value="">Not tax-deductible</option>
+                      {ATO_DEDUCTION_CATEGORIES.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {ATO_CATEGORY_LABELS[cat]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Work Use (%)</Label>
+                    <Input
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="5"
+                      disabled={!taxDeductionCategory}
+                      value={workUsePercent}
+                      onChange={(e) => setWorkUsePercent(e.target.value)}
+                      className="h-9 text-xs font-mono"
+                    />
+                  </div>
+                </div>
+              )}
 
               {/* Split Toggle */}
               <div className="pt-2 border-t flex items-center justify-between">
