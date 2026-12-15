@@ -176,7 +176,10 @@ export function TaxTrackerView({ initialData }: TaxTrackerViewProps) {
         frankingCredits: parseFloat(frankingCredits) || 0,
         fitoOffset: parseFloat(fitoOffset) || 0,
         medicareExempt,
-        medicareDaysNotExempt: parseInt(medicareDays, 10) || 0,
+        medicareDaysNotExempt: (() => {
+          const parsed = parseInt(medicareDays, 10);
+          return Number.isFinite(parsed) ? parsed : 365;
+        })(),
         homeOfficeMethod,
         wfhHours: parseFloat(wfhHours) || 0,
         homeOfficeActualCost: parseFloat(homeOfficeActualCost) || 0,
@@ -206,10 +209,11 @@ export function TaxTrackerView({ initialData }: TaxTrackerViewProps) {
     if (!quickTagTxId) return;
     setStatusMessage(null);
     startTransition(async () => {
+      const parsedWorkPct = parseFloat(quickTagWorkPct);
       const res = await tagTransactionForTaxAction({
         transactionId: quickTagTxId,
         taxDeductionCategory: quickTagCategory,
-        workUsePercent: parseFloat(quickTagWorkPct) || 100,
+        workUsePercent: Number.isFinite(parsedWorkPct) ? parsedWorkPct : 100,
       });
       if (res.success) {
         await refreshWorkspace(data.financialYear);
@@ -253,12 +257,13 @@ export function TaxTrackerView({ initialData }: TaxTrackerViewProps) {
     e.preventDefault();
     setStatusMessage(null);
     startTransition(async () => {
+      const parsedAssetWorkPct = parseFloat(assetWorkPct);
       const res = await createTaxAssetAction({
         purchaseDate: assetPurchaseDate,
         cost: parseFloat(assetCost) || 0,
         effectiveLifeYears: parseFloat(assetLifeYears) || 1,
         method: assetMethod,
-        workUsePercent: parseFloat(assetWorkPct) || 100,
+        workUsePercent: Number.isFinite(parsedAssetWorkPct) ? parsedAssetWorkPct : 100,
         description: assetDescription,
         notes: assetNotes,
       });

@@ -604,7 +604,10 @@ export function TransactionsView({
           splits: splitPayload,
           notes,
           taxDeductionCategory: taxDeductionCategory || null,
-          workUsePercent: Math.max(0, Math.min(100, parseFloat(workUsePercent) || 100)),
+          workUsePercent: (() => {
+            const parsed = parseFloat(workUsePercent);
+            return Math.max(0, Math.min(100, Number.isFinite(parsed) ? parsed : 100));
+          })(),
           editReason,
         });
 
@@ -640,7 +643,10 @@ export function TransactionsView({
             splits: splitPayload,
             notes,
             taxDeductionCategory: taxDeductionCategory || null,
-            workUsePercent: Math.max(0, Math.min(100, parseFloat(workUsePercent) || 100)),
+            workUsePercent: (() => {
+              const parsed = parseFloat(workUsePercent);
+              return Math.max(0, Math.min(100, Number.isFinite(parsed) ? parsed : 100));
+            })(),
           },
         },
         () =>
@@ -655,7 +661,10 @@ export function TransactionsView({
             splits: splitPayload,
             notes,
             taxDeductionCategory: taxDeductionCategory || null,
-            workUsePercent: Math.max(0, Math.min(100, parseFloat(workUsePercent) || 100)),
+            workUsePercent: (() => {
+              const parsed = parseFloat(workUsePercent);
+              return Math.max(0, Math.min(100, Number.isFinite(parsed) ? parsed : 100));
+            })(),
           })
       );
 

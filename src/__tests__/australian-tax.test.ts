@@ -38,6 +38,8 @@ import {
   tagTransactionForTaxAction,
 } from "@/actions/tax";
 import { createTransactionAction, getAccountsAction } from "@/actions/transactions";
+import { store } from "@/lib/store";
+import { validateBackupPayload } from "@/lib/backup-engine";
 
 describe("Australian Financial Year Utilities", () => {
   it("assigns dates across the 30 June / 1 July boundary to the right FY", () => {
@@ -362,7 +364,21 @@ describe("Tax Server Actions & CoreCapital Store Integration", () => {
     expect(htmlExport.success).toBe(true);
     expect(htmlExport.content).toContain("FY 2024–25 ATO Tax Summary Pack");
 
-    // 6. Clean up asset
+    // 6. Verify backup export/validation/restore preserves tax profiles, tax assets & tagged transactions
+    const exported = await store.exportBackupPayload();
+    const validated = validateBackupPayload(JSON.parse(JSON.stringify(exported)));
+    expect(validated.taxProfiles?.some((p) => p.financialYear === "2024-25")).toBe(true);
+    expect(validated.taxAssets?.some((a) => a.description === "MacBook Pro Work")).toBe(true);
+    expect(
+      validated.transactions.some(
+        (t) =>
+          t.id === txRes.transaction!.id &&
+          t.taxDeductionCategory === "D5" &&
+          t.workUsePercent === 75
+      )
+    ).toBe(true);
+
+    // 7. Clean up asset
     const delRes = await deleteTaxAssetAction(assetRes.asset!.id);
     expect(delRes.success).toBe(true);
   });

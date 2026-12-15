@@ -4926,6 +4926,14 @@ export const store = {
               reversalReason: tx.reversalReason || null,
               deduplicationHash: tx.deduplicationHash || null,
               notes: tx.notes || null,
+              taxDeductionCategory: isAtoDeductionCategory(tx.taxDeductionCategory)
+                ? tx.taxDeductionCategory
+                : null,
+              workUsePercent: (
+                tx.workUsePercent !== undefined && Number.isFinite(tx.workUsePercent)
+                  ? Math.max(0, Math.min(100, tx.workUsePercent))
+                  : 100
+              ).toFixed(2),
               createdAt: tx.createdAt ? new Date(tx.createdAt) : new Date(),
             })
             .onConflictDoNothing();

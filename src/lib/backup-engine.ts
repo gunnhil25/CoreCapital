@@ -202,6 +202,12 @@ export function validateBackupPayload(raw: unknown): CoreCapitalBackupPayload {
     fhssContributions: Array.isArray(obj.fhssContributions)
       ? (obj.fhssContributions as FhssContributionRecord[])
       : [],
+    taxProfiles: Array.isArray(obj.taxProfiles)
+      ? (obj.taxProfiles as TaxProfileRecord[])
+      : [],
+    taxAssets: Array.isArray(obj.taxAssets)
+      ? (obj.taxAssets as TaxAssetRecord[])
+      : [],
   };
 }
 
