@@ -51,9 +51,15 @@ const defaultCategoryDistributionData: CategoryDistributionPoint[] = [
 interface DashboardChartsProps {
   monthlyData?: MonthlyCashFlowChartPoint[];
   categoryData?: CategoryDistributionPoint[];
+  baseCurrency?: string;
 }
 
-export function DashboardCharts({ monthlyData, categoryData }: DashboardChartsProps) {
+export function DashboardCharts({
+  monthlyData,
+  categoryData,
+  baseCurrency = "AUD",
+}: DashboardChartsProps) {
+  const fmt = (val: number) => formatCurrency(val, baseCurrency);
   const [mounted, setMounted] = useState(false);
   const [selectedParentKey, setSelectedParentKey] = useState<string | null>(null);
 
@@ -134,10 +140,10 @@ export function DashboardCharts({ monthlyData, categoryData }: DashboardChartsPr
                         <div className="rounded-lg border bg-background/95 backdrop-blur-md p-2.5 shadow-lg text-xs space-y-1">
                           <p className="font-semibold">{label}</p>
                           <p className="text-emerald-500 font-mono">
-                            Inflow: {formatCurrency(payload[0]?.value as number)}
+                            Inflow: {fmt(payload[0]?.value as number)}
                           </p>
                           <p className="text-rose-500 font-mono">
-                            Outflow: {formatCurrency(payload[1]?.value as number)}
+                            Outflow: {fmt(payload[1]?.value as number)}
                           </p>
                         </div>
                       );
@@ -175,7 +181,7 @@ export function DashboardCharts({ monthlyData, categoryData }: DashboardChartsPr
                       className="h-2 w-2 rounded-full mr-1.5 inline-block"
                       style={{ backgroundColor: drilledParent.color }}
                     />
-                    {drilledParent.name} • {formatCurrency(drilledParent.value)}
+                    {drilledParent.name} • {fmt(drilledParent.value)}
                   </Badge>
                 </div>
                 <p className="text-xs text-muted-foreground">
@@ -239,7 +245,7 @@ export function DashboardCharts({ monthlyData, categoryData }: DashboardChartsPr
                   formatter={(value: any) => {
                     const num = Number(value) || 0;
                     const pct = activeTotal > 0 ? ((num / activeTotal) * 100).toFixed(1) : "0.0";
-                    return [`${formatCurrency(num)} (${pct}%)`, drilledParent ? "Sub-Category" : "Amount"];
+                    return [`${fmt(num)} (${pct}%)`, drilledParent ? "Sub-Category" : "Amount"];
                   }}
                   contentStyle={{
                     backgroundColor: "hsl(var(--background))",

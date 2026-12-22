@@ -1,3 +1,5 @@
+import { redirect } from "next/navigation";
+import { getAuthStatusAction } from "@/actions/auth";
 import {
   getClassificationRulesAction,
   getRuleSuggestionsAction,
@@ -8,6 +10,10 @@ import { RulesView, RulePreviewTransaction } from "@/components/rules/rules-view
 export const dynamic = "force-dynamic";
 
 export default async function RulesPage() {
+  const { initialized, user } = await getAuthStatusAction();
+  if (!initialized) redirect("/setup");
+  if (!user) redirect("/login");
+
   const [rules, categories, transactions, suggestions] = await Promise.all([
     getClassificationRulesAction(),
     getCategoriesAction(),

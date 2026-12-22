@@ -6,10 +6,8 @@ import {
   AlertTriangle,
   Plus,
   Flame,
-  CheckCircle2,
   Calendar,
   DollarSign,
-  TrendingUp,
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -33,9 +31,14 @@ import {
 
 interface SubscriptionsViewProps {
   initialSubscriptions: SubscriptionItem[];
+  baseCurrency?: string;
 }
 
-export function SubscriptionsView({ initialSubscriptions }: SubscriptionsViewProps) {
+export function SubscriptionsView({
+  initialSubscriptions,
+  baseCurrency = "AUD",
+}: SubscriptionsViewProps) {
+  const fmt = (val: number) => formatCurrency(val, baseCurrency);
   const [subscriptions, setSubscriptions] = useState(initialSubscriptions);
   const [isNewSubOpen, setIsNewSubOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
@@ -118,7 +121,7 @@ export function SubscriptionsView({ initialSubscriptions }: SubscriptionsViewPro
               <DollarSign className="h-4 w-4 text-rose-500" />
             </CardDescription>
             <CardTitle className="text-2xl font-bold font-mono text-rose-600 dark:text-rose-400">
-              {formatCurrency(totalAnnualCost)}
+              {fmt(totalAnnualCost)}
             </CardTitle>
           </CardHeader>
           <CardContent className="p-4 pt-0">
@@ -135,7 +138,7 @@ export function SubscriptionsView({ initialSubscriptions }: SubscriptionsViewPro
               <Calendar className="h-4 w-4 text-sky-500" />
             </CardDescription>
             <CardTitle className="text-2xl font-bold font-mono">
-              {formatCurrency(monthlyEquivalentBurn)}
+              {fmt(monthlyEquivalentBurn)}
             </CardTitle>
           </CardHeader>
           <CardContent className="p-4 pt-0">
@@ -249,10 +252,10 @@ export function SubscriptionsView({ initialSubscriptions }: SubscriptionsViewPro
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right font-mono text-xs sm:text-sm">
-                      {formatCurrency(sub.amount)} / {sub.billingCycle.replace("ly", "")}
+                      {fmt(sub.amount)} / {sub.billingCycle.replace("ly", "")}
                     </TableCell>
                     <TableCell className="text-right font-mono text-xs sm:text-sm font-bold text-rose-600 dark:text-rose-400">
-                      {formatCurrency(sub.annualizedAmount)}
+                      {fmt(sub.annualizedAmount)}
                     </TableCell>
                     <TableCell className="text-xs font-mono text-muted-foreground">
                       {formatDate(sub.nextBillingDate)}
@@ -308,7 +311,7 @@ export function SubscriptionsView({ initialSubscriptions }: SubscriptionsViewPro
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <Label>Billing Amount ($ AUD)</Label>
+                  <Label>Billing Amount ({baseCurrency})</Label>
                   <Input
                     type="number"
                     step="0.01"
@@ -325,7 +328,7 @@ export function SubscriptionsView({ initialSubscriptions }: SubscriptionsViewPro
                   <select
                     value={billingCycle}
                     onChange={(e) => setBillingCycle(e.target.value as any)}
-                    className="w-full h-9 rounded-lg border border-input bg-transparent px-3 text-xs"
+                    className="w-full h-9 rounded-lg border border-input bg-background text-foreground px-3 text-xs"
                   >
                     <option value="weekly">Weekly</option>
                     <option value="fortnightly">Fortnightly</option>

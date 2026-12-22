@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import {
   TrendingUp,
   Receipt,
@@ -27,6 +28,7 @@ import {
   DashboardCharts,
   MonthlyCashFlowChartPoint,
 } from "@/components/analytics/dashboard-charts";
+import { getAuthStatusAction } from "@/actions/auth";
 import { getPropertyGoalModelAction } from "@/actions/property-goals";
 import { getBudgetsAction } from "@/actions/budgets";
 import { getCategoriesAction, getTransactionsAction } from "@/actions/transactions";
@@ -42,6 +44,10 @@ const HISTORICAL_BASELINE_MONTHS: MonthlyCashFlowChartPoint[] = [
 ];
 
 export default async function DashboardPage() {
+  const { initialized, user } = await getAuthStatusAction();
+  if (!initialized) redirect("/setup");
+  if (!user) redirect("/login");
+
   const [{ hasGoal, goal, liveLiquidAccountSavings, baseCurrency, dhoas, fhss }, budgets, transactions, categories] =
     await Promise.all([
       getPropertyGoalModelAction(),
@@ -174,7 +180,7 @@ export default async function DashboardPage() {
               <ArrowUpRight className="h-4 w-4 text-emerald-500" />
             </CardDescription>
             <CardTitle className="text-xl sm:text-2xl font-bold font-mono tracking-tight text-foreground">
-              {formatCurrency(totalInflow)}
+              {formatCurrency(totalInflow, baseCurrency)}
             </CardTitle>
           </CardHeader>
           <CardContent className="p-4 pt-0">
@@ -191,12 +197,12 @@ export default async function DashboardPage() {
               <ArrowDownRight className="h-4 w-4 text-rose-500" />
             </CardDescription>
             <CardTitle className="text-xl sm:text-2xl font-bold font-mono tracking-tight text-foreground">
-              {formatCurrency(totalOutflow)}
+              {formatCurrency(totalOutflow, baseCurrency)}
             </CardTitle>
           </CardHeader>
           <CardContent className="p-4 pt-0">
             <p className="text-[11px] text-muted-foreground mt-1">
-              Budget Cap: {formatCurrency(totalBudgetLimit)}
+              Budget Cap: {formatCurrency(totalBudgetLimit, baseCurrency)}
             </p>
           </CardContent>
         </Card>
@@ -223,7 +229,11 @@ export default async function DashboardPage() {
       </div>
 
       {/* Interactive Recharts Analytics Visuals */}
-      <DashboardCharts monthlyData={monthlyData} categoryData={categoryData} />
+      <DashboardCharts
+        monthlyData={monthlyData}
+        categoryData={categoryData}
+        baseCurrency={baseCurrency}
+      />
 
       {/* 2-Column Section: Australian Property Deposit & Budget Tracking */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -418,7 +428,7 @@ export default async function DashboardPage() {
                     )}
                   </span>
                   <span className="font-mono text-muted-foreground shrink-0">
-                    {formatCurrency(b.spentAmount)} / {formatCurrency(b.allocatedAmount)}
+                    {formatCurrency(b.spentAmount, baseCurrency)} / {formatCurrency(b.allocatedAmount, baseCurrency)}
                   </span>
                 </div>
                 <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
@@ -531,7 +541,7 @@ export default async function DashboardPage() {
                           : "text-rose-600 dark:text-rose-400"
                       }`}
                     >
-                      {isCredit ? `+${formatCurrency(amountNum)}` : formatCurrency(amountNum)}
+                      {isCredit ? `+${formatCurrency(amountNum, tx.currency || baseCurrency)}` : formatCurrency(amountNum, tx.currency || baseCurrency)}
                     </p>
                     <span className="text-[10px] text-muted-foreground font-mono uppercase">
                       {tx.status}
