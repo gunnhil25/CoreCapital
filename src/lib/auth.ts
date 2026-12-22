@@ -13,11 +13,22 @@ export interface SessionPayload {
   exp: number;
 }
 
+let warnedDefaultSecret = false;
+
 function getAuthSecret(): string {
-  return (
-    process.env.AUTH_SECRET ||
-    "corecapital-default-selfhosted-auth-secret-change-me"
-  );
+  const secret = process.env.AUTH_SECRET;
+  if (
+    !warnedDefaultSecret &&
+    process.env.NODE_ENV === "production" &&
+    process.env.CORECAPITAL_USE_IN_MEMORY !== "true" &&
+    (!secret || secret === "change_me_auth_secret_key")
+  ) {
+    warnedDefaultSecret = true;
+    console.warn(
+      "[CoreCapital Security] AUTH_SECRET is using a default placeholder. Set a strong random AUTH_SECRET in .env for production."
+    );
+  }
+  return secret || "corecapital-default-selfhosted-auth-secret-change-me";
 }
 
 /**

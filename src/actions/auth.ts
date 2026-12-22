@@ -9,10 +9,17 @@ import {
   setSessionCookie,
   verifyPassword,
 } from "@/lib/auth";
+import {
+  checkLoginRateLimit,
+  clearLoginRateLimitOnSuccess,
+  recordFailedLoginAttempt,
+  resolveRequestClientIp,
+} from "@/lib/rate-limit";
 
 export type SafeUser = Omit<UserRecord, "passwordHash" | "cloudConfig">;
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const DUMMY_PASSWORD_HASH = hashPassword("corecapital-timing-equalizer-guard");
 
 function sanitizeUser(user: UserRecord): SafeUser {
   const { passwordHash: _ph, cloudConfig: _cc, ...safe } = user;
@@ -28,6 +35,8 @@ function revalidateAllWorkspacePaths() {
   revalidatePath("/subscriptions");
   revalidatePath("/cash-flow");
   revalidatePath("/property-goals");
+  revalidatePath("/ra-calculator");
+  revalidatePath("/tax");
   revalidatePath("/rules");
   revalidatePath("/settings");
 }
@@ -117,7 +126,13 @@ export async function setupInitialAdminAction(input: {
 export async function loginAction(input: {
   email: string;
   password: string;
-}): Promise<{ success: boolean; user?: SafeUser; error?: string }> {
+}): Promise<{
+  success: boolean;
+  user?: SafeUser;
+  error?: string;
+  rateLimited?: boolean;
+  retryAfterSeconds?: number;
+}> {
   try {
     const email = input.email?.trim().toLowerCase() || "";
     const password = input.password || "";
@@ -126,18 +141,42 @@ export async function loginAction(input: {
       return { success: false, error: "Email and password are required." };
     }
 
+    const clientIp = await resolveRequestClientIp();
+    const rateCheck = checkLoginRateLimit({ email, ip: clientIp });
+    if (!rateCheck.allowed) {
+      const waitLabel =
+        rateCheck.retryAfterSeconds >= 60
+          ? `${Math.ceil(rateCheck.retryAfterSeconds / 60)} minute(s)`
+          : `${rateCheck.retryAfterSeconds} second(s)`;
+      return {
+        success: false,
+        rateLimited: true,
+        retryAfterSeconds: rateCheck.retryAfterSeconds,
+        error: `Too many failed sign-in attempts. Please wait ${waitLabel} before trying again.`,
+      };
+    }
+
     const user = await store.getUserByEmail(email);
-    if (!user || !verifyPassword(password, user.passwordHash)) {
+    if (!user) {
+      verifyPassword(password, DUMMY_PASSWORD_HASH);
+      recordFailedLoginAttempt({ email, ip: clientIp });
+      return { success: false, error: "Invalid email or password." };
+    }
+
+    if (!verifyPassword(password, user.passwordHash)) {
+      recordFailedLoginAttempt({ email, ip: clientIp });
       return { success: false, error: "Invalid email or password." };
     }
 
     if (!user.isActive) {
+      recordFailedLoginAttempt({ email, ip: clientIp });
       return {
         success: false,
         error: "This account has been deactivated by an administrator.",
       };
     }
 
+    clearLoginRateLimitOnSuccess({ email, ip: clientIp });
     await store.updateLastLogin(user.id);
     await setSessionCookie({
       userId: user.id,
