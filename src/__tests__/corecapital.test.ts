@@ -74,6 +74,7 @@ import {
   getCategoriesAction,
   getTransactionsAction,
   getTransactionsPageDataAction,
+  getTransactionsPaginatedAction,
 } from "@/actions/transactions";
 import {
   createBudgetAction,
@@ -135,7 +136,11 @@ import {
   verifySessionToken,
   setTestSession,
 } from "@/lib/auth";
-import { store } from "@/lib/store";
+import {
+  resetLoginRateLimiterForTest,
+  setTestClientIpForRateLimit,
+} from "@/lib/rate-limit";
+import { getBudgetPeriodDateWindow, store } from "@/lib/store";
 import {
   DEFAULT_THEME,
   THEME_INIT_SCRIPT,
@@ -2331,6 +2336,397 @@ describe("Smart Rule Suggestions & Automated Ingestion Learning", () => {
       balanceBeforeSync - 24.5,
       2
     );
+
+    // 8. Offline sync unbalanced split fallback preserves exact-cent ledger balance
+    const unbalancedMutId = "99999999-9999-4999-8999-999999999922";
+    const syncUnbalanced = await store.applySyncMutations(
+      [
+        {
+          mutationId: unbalancedMutId,
+          kind: "create_transaction",
+          createdAt: "2026-12-07T10:00:00.000Z",
+          payload: {
+            accountId: accountsAfterSync[0].id,
+            date: "2026-12-07",
+            amount: -100,
+            cleanDescription: "Offline Bad Split",
+            isSplit: true,
+            splits: [
+              { categoryId: expenseCat.id, amount: 40 },
+              { categoryId: expenseCat.id, amount: 30 },
+            ],
+          },
+        },
+      ],
+      userId
+    );
+    expect(syncUnbalanced.syncedIds).toEqual([unbalancedMutId]);
+    const txsAfterFallback = await store.getTransactions(undefined, userId);
+    const fallbackTx = txsAfterFallback.find((t) => t.id === unbalancedMutId);
+    expect(fallbackTx).toBeDefined();
+    expect(fallbackTx?.isSplit).toBe(false);
+    expect(fallbackTx?.ledgerEntries).toHaveLength(1);
+    expect(fallbackTx?.ledgerEntries[0].amount).toBe("100.00");
+    expect(fallbackTx?.notes).toContain("Split fallback");
+
+    // 9. User isolation on updateLedgerEntryCategory (user B cannot modify user A's entry)
+    const userAEntry = fallbackTx!.ledgerEntries[0];
+    const otherUser = await store.createUserWithWorkspace({
+      name: "Other Isolated User",
+      email: "other-isolated@corecapital.local",
+      passwordHash: hashPassword("OtherPass123!"),
+      role: "user",
+      seedMode: "clean",
+    });
+    const otherCats = await store.getCategories(otherUser.id);
+    await store.updateLedgerEntryCategory(
+      userAEntry.id,
+      { id: otherCats[0].id, name: otherCats[0].name, color: otherCats[0].color },
+      otherUser.id
+    );
+    const userATxCheck = await store.getTransactionById(unbalancedMutId, userId);
+    expect(userATxCheck?.ledgerEntries[0].categoryId).toBe(userAEntry.categoryId);
+
+    setTestSession(undefined);
+  });
+});
+
+describe("Login Brute-Force Rate Limiting", () => {
+  it("locks out after repeated failed attempts per (IP, email), isolates IPs, resets on success, and enforces per-IP cap", async () => {
+    await store.clearAllUsersForTest();
+    resetLoginRateLimiterForTest();
+    setTestSession(null);
+
+    await setupInitialAdminAction({
+      name: "RateLimit Admin",
+      email: "ratelimit@corecapital.local",
+      password: "CorrectPassword123!",
+      baseCurrency: "AUD",
+      seedMode: "clean",
+    });
+
+    // 1. Successful sign-in clears prior failures below lockout threshold
+    setTestClientIpForRateLimit("198.51.100.10");
+    for (let i = 0; i < 3; i++) {
+      const fail = await loginAction({
+        email: "ratelimit@corecapital.local",
+        password: "WrongPassword!",
+      });
+      expect(fail.success).toBe(false);
+      expect(fail.rateLimited).toBeUndefined();
+    }
+    const okBeforeLock = await loginAction({
+      email: "ratelimit@corecapital.local",
+      password: "CorrectPassword123!",
+    });
+    expect(okBeforeLock.success).toBe(true);
+
+    // 2. 5 consecutive failures trigger (IP, email) lockout even for valid password
+    for (let i = 0; i < 5; i++) {
+      const fail = await loginAction({
+        email: "ratelimit@corecapital.local",
+        password: "WrongPassword!",
+      });
+      expect(fail.success).toBe(false);
+    }
+    const blockedValid = await loginAction({
+      email: "ratelimit@corecapital.local",
+      password: "CorrectPassword123!",
+    });
+    expect(blockedValid.success).toBe(false);
+    expect(blockedValid.rateLimited).toBe(true);
+    expect(blockedValid.retryAfterSeconds).toBeGreaterThan(0);
+
+    // 3. Different IP is NOT blocked from signing into the same account
+    setTestClientIpForRateLimit("203.0.113.9");
+    const otherIpOk = await loginAction({
+      email: "ratelimit@corecapital.local",
+      password: "CorrectPassword123!",
+    });
+    expect(otherIpOk.success).toBe(true);
+
+    // 4. Per-IP cap blocks credential stuffing across many distinct emails
+    setTestClientIpForRateLimit("192.0.2.77");
+    for (let i = 0; i < 15; i++) {
+      const res = await loginAction({
+        email: `unknown-${i}@corecapital.local`,
+        password: "WrongPassword!",
+      });
+      expect(res.success).toBe(false);
+    }
+    const ipLocked = await loginAction({
+      email: "ratelimit@corecapital.local",
+      password: "CorrectPassword123!",
+    });
+    expect(ipLocked.success).toBe(false);
+    expect(ipLocked.rateLimited).toBe(true);
+
+    resetLoginRateLimiterForTest();
+    setTestSession(undefined);
+  });
+});
+
+describe("Scalability: Cursor Pagination & Filter Pushdown", () => {
+  it("paginates cleanly across identical date/timestamp ties with zero duplicates or skips and accurate aggregates", async () => {
+    await store.clearAllUsersForTest();
+    setTestSession(null);
+    await setupInitialAdminAction({
+      name: "Pagination Tester",
+      email: "paging@corecapital.local",
+      password: "PagingPassword123!",
+      baseCurrency: "AUD",
+      seedMode: "clean",
+    });
+
+    const accounts = await getAccountsAction();
+    const cats = await getCategoriesAction();
+    const parentCat = (
+      await createCategoryAction({ name: "Parent Spend", type: "expense", color: "#0ea5e9" })
+    ).category!;
+    const childCat = (
+      await createCategoryAction({
+        name: "Child Coffee",
+        type: "expense",
+        color: "#22c55e",
+        parentId: parentCat.id,
+      })
+    ).category!;
+    const otherCat = cats.find((c) => c.type === "income") || cats[0];
+
+    const userId = (await store.getVerifiedSessionUserId())!;
+    const sharedCreatedAt = "2026-12-10T10:00:00.000Z";
+    const insertedIds: string[] = [];
+
+    for (let i = 0; i < 14; i++) {
+      const txId = `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`;
+      insertedIds.push(txId);
+      const isIncome = i % 5 === 0;
+      const isChild = !isIncome && i % 3 === 0;
+      const amt = isIncome ? 100 : -(10 + i);
+      const cat = isIncome ? otherCat : isChild ? childCat : parentCat;
+
+      await store.addTransaction({
+        id: txId,
+        userId,
+        accountId: accounts[0].id,
+        accountName: accounts[0].name,
+        date: i < 6 ? "2026-12-10" : "2026-12-09",
+        postedDate: i < 6 ? "2026-12-10" : "2026-12-09",
+        amount: amt.toFixed(2),
+        currency: "AUD",
+        merchant: isChild ? "Roast Lab" : `Merchant ${i}`,
+        cleanDescription: isChild ? `Coffee Run ${i}` : `Ledger Entry ${i}`,
+        rawDescription: `RAW ${i}`,
+        status: "posted",
+        isSplit: false,
+        isReversal: false,
+        createdAt: i < 6 ? sharedCreatedAt : `2026-12-09T10:${String(i).padStart(2, "0")}:00.000Z`,
+        ledgerEntries: [
+          {
+            id: crypto.randomUUID(),
+            transactionId: txId,
+            accountId: accounts[0].id,
+            categoryId: cat.id,
+            categoryName: cat.name,
+            categoryColor: cat.color,
+            entryType: isIncome ? "credit" : "debit",
+            amount: Math.abs(amt).toFixed(2),
+            description: `Item ${i}`,
+            isReversal: false,
+            sequenceIndex: 0,
+          },
+        ],
+      });
+    }
+
+    // Reverse one transaction to verify ledgerStats tracking
+    const revRes = await reverseTransactionAction(insertedIds[1], "Duplicate entry check");
+    expect(revRes.success).toBe(true);
+
+    // Walk all pages with limit 4
+    const collected: string[] = [];
+    let cursor: string | null = null;
+    let guard = 0;
+    let lastPageResult: Awaited<ReturnType<typeof getTransactionsPaginatedAction>> =
+      await getTransactionsPaginatedAction({ limit: 4 });
+    while (guard < 20) {
+      guard += 1;
+      const page: Awaited<ReturnType<typeof getTransactionsPaginatedAction>> =
+        cursor === null
+          ? lastPageResult
+          : await getTransactionsPaginatedAction({ limit: 4, cursor });
+      lastPageResult = page;
+      for (const item of page.items) {
+        collected.push(item.id);
+      }
+      if (!page.hasMore) {
+        expect(page.nextCursor).toBeNull();
+        break;
+      }
+      expect(page.nextCursor).toBeTruthy();
+      cursor = page.nextCursor;
+    }
+
+    expect(collected).toHaveLength(15); // 14 originals + 1 reversal entry
+    expect(new Set(collected).size).toBe(15);
+    expect(lastPageResult.ledgerStats).toEqual({
+      total: 15,
+      posted: 13,
+      reversed: 1,
+      reversals: 1,
+    });
+    expect(lastPageResult.summary.activeCount).toBe(13);
+
+    // Parent category filter rolls up child sub-categories
+    const parentFiltered = await getTransactionsPaginatedAction({
+      categoryId: parentCat.id,
+      status: "posted",
+      excludeReversals: true,
+      limit: 50,
+    });
+    expect(parentFiltered.items.length).toBeGreaterThan(0);
+    expect(
+      parentFiltered.items.some((t) => t.ledgerEntries[0]?.categoryId === childCat.id)
+    ).toBe(true);
+
+    // Type & search filter pushdown
+    const incomeOnly = await getTransactionsPaginatedAction({
+      type: "income",
+      status: "posted",
+      excludeReversals: true,
+      limit: 50,
+    });
+    expect(incomeOnly.items.every((t) => parseFloat(t.amount) > 0)).toBe(true);
+
+    const searchCoffee = await getTransactionsPaginatedAction({
+      search: "roast lab",
+      limit: 50,
+    });
+    expect(searchCoffee.items.length).toBeGreaterThan(0);
+
+    // Malformed cursor gracefully falls back to page 1 instead of throwing
+    const badCursorPage = await getTransactionsPaginatedAction({
+      cursor: "not-a-valid-cursor!!!",
+      limit: 4,
+    });
+    expect(badCursorPage.items).toHaveLength(4);
+
+    setTestSession(undefined);
+  });
+});
+
+describe("Scalability: Period-Windowed Budget Aggregation", () => {
+  it("computes weekly/monthly/yearly windows accurately and scopes spend without breaking all-ledger mode", async () => {
+    // Pure window boundary checks (including leap year Feb 2028)
+    expect(getBudgetPeriodDateWindow("weekly", "2026-12-16")).toMatchObject({
+      startDate: "2026-12-14",
+      endDate: "2026-12-20",
+    });
+    expect(getBudgetPeriodDateWindow("monthly", "2028-02-10")).toMatchObject({
+      startDate: "2028-02-01",
+      endDate: "2028-02-29",
+    });
+    expect(getBudgetPeriodDateWindow("yearly", "2026-07-04")).toMatchObject({
+      startDate: "2026-01-01",
+      endDate: "2026-12-31",
+    });
+
+    await store.clearAllUsersForTest();
+    setTestSession(null);
+    await setupInitialAdminAction({
+      name: "Budget Window Tester",
+      email: "windows@corecapital.local",
+      password: "WindowsPassword123!",
+      baseCurrency: "AUD",
+      seedMode: "clean",
+    });
+
+    const accounts = await getAccountsAction();
+    const diningCat = (
+      await createCategoryAction({ name: "Dining Window", type: "expense", color: "#f97316" })
+    ).category!;
+    const coffeeCat = (
+      await createCategoryAction({ name: "Coffee Window", type: "expense", color: "#14b8a6" })
+    ).category!;
+    const travelCat = (
+      await createCategoryAction({ name: "Travel Window", type: "expense", color: "#8b5cf6" })
+    ).category!;
+
+    await createBudgetAction({
+      categoryId: diningCat.id,
+      categoryName: diningCat.name,
+      allocatedAmount: 500,
+      period: "monthly",
+    });
+    await createBudgetAction({
+      categoryId: coffeeCat.id,
+      categoryName: coffeeCat.name,
+      allocatedAmount: 50,
+      period: "weekly",
+    });
+    await createBudgetAction({
+      categoryId: travelCat.id,
+      categoryName: travelCat.name,
+      allocatedAmount: 2000,
+      period: "yearly",
+    });
+
+    // Log expenses across different months, weeks, and years
+    await createTransactionAction({
+      accountId: accounts[0].id,
+      date: "2026-12-16",
+      amount: -120,
+      cleanDescription: "December Dinner",
+      categoryId: diningCat.id,
+    });
+    await createTransactionAction({
+      accountId: accounts[0].id,
+      date: "2026-11-10",
+      amount: -80,
+      cleanDescription: "November Dinner",
+      categoryId: diningCat.id,
+    });
+    await createTransactionAction({
+      accountId: accounts[0].id,
+      date: "2026-12-15",
+      amount: -18,
+      cleanDescription: "Mid-Dec Coffee",
+      categoryId: coffeeCat.id,
+    });
+    await createTransactionAction({
+      accountId: accounts[0].id,
+      date: "2026-12-02",
+      amount: -22,
+      cleanDescription: "Early-Dec Coffee",
+      categoryId: coffeeCat.id,
+    });
+    await createTransactionAction({
+      accountId: accounts[0].id,
+      date: "2026-03-14",
+      amount: -600,
+      cleanDescription: "2026 Trip",
+      categoryId: travelCat.id,
+    });
+    await createTransactionAction({
+      accountId: accounts[0].id,
+      date: "2025-11-20",
+      amount: -400,
+      cleanDescription: "2025 Trip",
+      categoryId: travelCat.id,
+    });
+
+    const windowed = await getBudgetsAction({
+      scope: "current_period",
+      referenceDate: "2026-12-16",
+    });
+    expect(windowed.find((b) => b.categoryId === diningCat.id)?.spentAmount).toBeCloseTo(120, 2);
+    expect(windowed.find((b) => b.categoryId === coffeeCat.id)?.spentAmount).toBeCloseTo(18, 2);
+    expect(windowed.find((b) => b.categoryId === travelCat.id)?.spentAmount).toBeCloseTo(600, 2);
+
+    const allLedger = await getBudgetsAction({ scope: "all" });
+    expect(allLedger.find((b) => b.categoryId === diningCat.id)?.spentAmount).toBeCloseTo(200, 2);
+    expect(allLedger.find((b) => b.categoryId === coffeeCat.id)?.spentAmount).toBeCloseTo(40, 2);
+    expect(allLedger.find((b) => b.categoryId === travelCat.id)?.spentAmount).toBeCloseTo(1000, 2);
 
     setTestSession(undefined);
   });

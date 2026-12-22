@@ -42,7 +42,7 @@ async function assertNoHorizontalOverflow(page: Page, routeLabel: string) {
 }
 
 test.describe.serial("CoreCapital End-to-End UI Flows", () => {
-  let context: BrowserContext;
+  let context: BrowserContext | undefined;
   let page: Page;
   let pageErrors: string[] = [];
   let consoleErrors: string[] = [];
@@ -90,7 +90,7 @@ test.describe.serial("CoreCapital End-to-End UI Flows", () => {
   });
 
   test.afterAll(async () => {
-    await context.close();
+    await context?.close();
   });
 
   test("1. Completes first-run setup, verifies live clock header & theme toggle persistence", async () => {
@@ -225,9 +225,9 @@ test.describe.serial("CoreCapital End-to-End UI Flows", () => {
     const logTx = async (desc: string, amount: string, categorySubstring: string) => {
       await page.getByRole("button", { name: "Log Transaction" }).click();
       const modal = page.locator("div.cc-animate-modal");
-      await modal.locator('input[type="number"]').fill(amount);
+      await modal.locator('input[placeholder="150.00"]').fill(amount);
       await modal.locator('input[placeholder*="Woolworths Adelaide"]').fill(desc);
-      const categorySelect = modal.locator("select").nth(1);
+      const categorySelect = modal.locator("select").last();
       await selectOptionContaining(categorySelect, categorySubstring);
       await modal.getByRole("button", { name: "Commit to Ledger" }).click();
       await expect(modal).toBeHidden();
@@ -428,9 +428,9 @@ test.describe.serial("CoreCapital End-to-End UI Flows", () => {
     const modal = page.locator("div.cc-animate-modal");
     await expect(modal).toBeVisible();
 
-    await modal.locator('input[type="number"]').fill("85");
+    await modal.locator('input[placeholder="150.00"]').fill("85");
     await modal.locator('input[placeholder*="Woolworths Adelaide"]').fill("Bunnings Mile End");
-    await selectOptionContaining(modal.locator("select").nth(1), "Household & Supplies");
+    await selectOptionContaining(modal.locator("select").last(), "Household & Supplies");
     await modal.getByRole("button", { name: /Commit to Ledger/i }).click();
     await expect(modal).toBeHidden();
 
@@ -477,13 +477,13 @@ test.describe.serial("CoreCapital End-to-End UI Flows", () => {
 
     // Queue a transaction while offline
     allowOfflineNetworkErrors = true;
-    await context.setOffline(true);
+    await context?.setOffline(true);
     await expect(page.getByTestId("sync-status-pill")).toContainText(/Offline/i);
 
     await page.getByRole("button", { name: "Log Transaction" }).click();
     const modal = page.locator("div.cc-animate-modal");
     await expect(modal).toBeVisible();
-    await modal.locator('input[type="number"]').fill("18.50");
+    await modal.locator('input[placeholder="150.00"]').fill("18.50");
     await modal.locator('input[placeholder*="Woolworths Adelaide"]').fill("Offline Café Test");
     await modal.getByRole("button", { name: "Commit to Ledger" }).click();
     await expect(modal).toBeHidden();
@@ -492,7 +492,7 @@ test.describe.serial("CoreCapital End-to-End UI Flows", () => {
     await expect(page.getByTestId("sync-status-pill")).toContainText("1 queued");
 
     // Reconnect and sync to server
-    await context.setOffline(false);
+    await context?.setOffline(false);
     allowOfflineNetworkErrors = false;
     await page.waitForTimeout(800);
     const syncPill = page.getByTestId("sync-status-pill");
@@ -540,5 +540,39 @@ test.describe.serial("CoreCapital End-to-End UI Flows", () => {
     const mdReportRes = await page.request.get("/api/export/report?format=md");
     expect(mdReportRes.status()).toBe(200);
     expect(await mdReportRes.text()).toContain("# CoreCapital Financial Report");
+  });
+
+  test("9. Tracks Australian ATO Tax Return settings, calculators & asset depreciation on /tax", async () => {
+    await page.goto("/tax");
+    await expect(
+      page.getByRole("heading", { name: /Australian Tax Return \(ATO\)/i })
+    ).toBeVisible();
+    await assertNoHorizontalOverflow(page, "/tax (estimator)");
+
+    // Enter gross income override, PAYG withheld, and enable full Medicare Levy exemption
+    await page.locator("#tax-gross").fill("95000");
+    await page.locator("#tax-payg").fill("22000");
+    await page.getByLabel("Full Exempt").check();
+    await page.getByRole("button", { name: /Save FY .* Settings/i }).click();
+    await expect(page.getByText(/tax settings and recalculated estimate/i)).toBeVisible();
+
+    // Switch to Deductions & Calculators tab, set WFH hours and save
+    await page.getByRole("tab", { name: /Deductions & Calculators/i }).click();
+    const wfhHoursInput = page
+      .locator("label", { hasText: /Total WFH Hours in FY/i })
+      .locator("..")
+      .locator('input[type="number"]');
+    await wfhHoursInput.fill("120");
+    await page.getByRole("button", { name: /Save Home Office Claim/i }).click();
+    await expect(page.getByText(/tax settings and recalculated estimate/i)).toBeVisible();
+    await assertNoHorizontalOverflow(page, "/tax (deductions)");
+
+    // Switch to Asset Depreciation tab, add an asset and verify schedule row
+    await page.getByRole("tab", { name: /Asset Depreciation/i }).click();
+    await page.getByPlaceholder("e.g. MacBook Pro 14-inch").fill("Ergonomic Desk Setup");
+    await page.getByPlaceholder("2499.00").fill("1600");
+    await page.getByRole("button", { name: /Add Asset/i }).click();
+    await expect(page.getByText("Ergonomic Desk Setup")).toBeVisible();
+    await assertNoHorizontalOverflow(page, "/tax (assets)");
   });
 });

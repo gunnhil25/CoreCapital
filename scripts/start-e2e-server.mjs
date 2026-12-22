@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { pathToFileURL } from "node:url";
 
 const rootDir = process.cwd();
 const standaloneDir = path.join(rootDir, ".next", "standalone");
@@ -26,32 +26,14 @@ if (fs.existsSync(staticSrc)) {
   fs.cpSync(staticSrc, staticDest, { recursive: true, force: true });
 }
 
-const child = spawn(process.execPath, [standaloneServerPath], {
-  cwd: standaloneDir,
-  stdio: "inherit",
-  env: {
-    ...process.env,
-    NODE_ENV: "production",
-    PORT: process.env.PORT || "4101",
-    HOSTNAME: "127.0.0.1",
-    CORECAPITAL_USE_IN_MEMORY: "true",
-    NEXT_TELEMETRY_DISABLED: "1",
-  },
-});
+process.env.NODE_ENV = "production";
+process.env.PORT = process.env.PORT || "4101";
+process.env.HOSTNAME = "127.0.0.1";
+process.env.CORECAPITAL_USE_IN_MEMORY = "true";
+process.env.NEXT_TELEMETRY_DISABLED = "1";
 
-const shutdown = (signal) => {
-  if (!child.killed) {
-    child.kill(signal);
-  }
-};
+process.on("SIGINT", () => process.exit(0));
+process.on("SIGTERM", () => process.exit(0));
 
-process.on("SIGINT", () => shutdown("SIGINT"));
-process.on("SIGTERM", () => shutdown("SIGTERM"));
-
-child.on("exit", (code, signal) => {
-  if (signal) {
-    process.kill(process.pid, signal);
-    return;
-  }
-  process.exit(code ?? 0);
-});
+process.chdir(standaloneDir);
+await import(pathToFileURL(standaloneServerPath).href);
