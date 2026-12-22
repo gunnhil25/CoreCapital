@@ -102,7 +102,7 @@ export function Header({ user }: { user: SafeUser }) {
             CoreCapital
           </span>
         </div>
-        <div className="hidden sm:flex items-center gap-2.5 text-xs text-muted-foreground font-mono tabular-nums bg-muted/60 border border-border/60 px-3 py-1.5 rounded-lg">
+        <div className="hidden sm:flex items-center gap-2.5 h-8 text-xs text-muted-foreground font-mono tabular-nums bg-muted/60 border border-border/60 px-3 rounded-lg">
           <span className="inline-flex items-center gap-1.5">
             <Calendar className="h-3.5 w-3.5 text-primary shrink-0" />
             <span>{dateLabel}</span>
@@ -124,7 +124,7 @@ export function Header({ user }: { user: SafeUser }) {
             disabled={!isOnline || isSyncing}
             data-testid="sync-status-pill"
             className={cn(
-              "inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors",
+              "inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium border transition-colors",
               !isOnline
                 ? "border-amber-500/40 bg-amber-500/15 text-amber-600 dark:text-amber-300"
                 : "border-sky-500/40 bg-sky-500/15 text-sky-600 dark:text-sky-300 hover:bg-sky-500/25"
@@ -153,7 +153,7 @@ export function Header({ user }: { user: SafeUser }) {
         {isOnline && outbox.length === 0 && (
           <span
             data-testid="online-indicator"
-            className="hidden xl:inline-flex items-center gap-1 text-[11px] font-mono text-emerald-600 dark:text-emerald-400 px-2 py-1 rounded-md bg-emerald-500/10 border border-emerald-500/20"
+            className="hidden xl:inline-flex items-center gap-1 h-8 text-[11px] font-mono text-emerald-600 dark:text-emerald-400 px-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20"
           >
             <Wifi className="h-3 w-3" />
             Synced
@@ -192,7 +192,7 @@ export function Header({ user }: { user: SafeUser }) {
 
         <Link
           href="/settings"
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border bg-background/60 hover:bg-muted/60 transition-colors text-xs"
+          className="h-8 flex items-center gap-2 px-3 rounded-lg border bg-background/60 hover:bg-muted/60 transition-colors text-xs"
           title="Settings & User Management"
         >
           <UserCheck className="h-3.5 w-3.5 text-sky-500 shrink-0" />
@@ -201,7 +201,7 @@ export function Header({ user }: { user: SafeUser }) {
           </span>
           <Badge
             variant={user.role === "admin" ? "info" : "outline"}
-            className="text-[9px] px-1 py-0 font-mono uppercase hidden md:inline-flex"
+            className="text-[10px] px-2 py-0.5 font-mono uppercase hidden md:inline-flex"
           >
             {user.role}
           </Badge>
@@ -270,7 +270,7 @@ export function Header({ user }: { user: SafeUser }) {
                             "flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors",
                             isActive
                               ? "bg-primary/10 text-primary border border-primary/20 font-semibold"
-                              : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
+                              : "border border-transparent text-muted-foreground hover:text-foreground hover:bg-muted/60"
                           )}
                         >
                           <Icon className="h-4 w-4 shrink-0" />

@@ -79,7 +79,7 @@ export function Sidebar({ user }: { user: SafeUser }) {
             </span>
           </div>
         </Link>
-        <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-5 border-[#6d5dfc]/30 text-[#6d5dfc] dark:text-[#8f83ff] font-mono">
+        <Badge variant="outline" className="text-[10px] px-2 py-0.5 border-[#6d5dfc]/30 text-[#6d5dfc] dark:text-[#8f83ff] font-mono">
           v1.0
         </Badge>
       </div>
@@ -103,7 +103,7 @@ export function Sidebar({ user }: { user: SafeUser }) {
                       "relative flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-all duration-150 active:scale-[0.98] group",
                       isActive
                         ? "bg-primary/10 dark:bg-primary/15 text-primary border border-primary/20 shadow-sm font-semibold pl-4"
-                        : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
+                        : "border border-transparent text-muted-foreground hover:text-foreground hover:bg-muted/60"
                     )}
                   >
                     {isActive && (
@@ -131,15 +131,15 @@ export function Sidebar({ user }: { user: SafeUser }) {
       <div className="p-4 border-t bg-muted/20 space-y-2.5 shrink-0">
         <ThemeToggle variant="sidebar" />
 
-        <div className="rounded-lg border bg-background/60 p-3 space-y-2">
-          <div className="flex items-center justify-between">
+        <div className="rounded-lg border bg-background/60 p-3.5 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <Server className="h-3.5 w-3.5 text-emerald-500 animate-pulse shrink-0" />
               <span className="text-xs font-semibold truncate">{user.name}</span>
             </div>
             <Badge
               variant={user.role === "admin" ? "info" : "outline"}
-              className="text-[9px] px-1.5 py-0 font-mono uppercase shrink-0"
+              className="text-[10px] px-2 py-0.5 font-mono uppercase shrink-0"
             >
               {user.role}
             </Badge>
