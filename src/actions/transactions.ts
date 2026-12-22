@@ -6,6 +6,8 @@ import {
   AccountRecord,
   AuditLogItem,
   CategoryRecord,
+  PaginatedTransactionsQuery,
+  PaginatedTransactionsResult,
   store,
   TransactionWithLedger,
 } from "@/lib/store";
@@ -57,12 +59,21 @@ export interface EditTransactionInput {
   editReason?: string;
 }
 
+const DEFAULT_TRANSACTIONS_PAGE_SIZE = 50;
+
 export interface TransactionsPageData {
   transactions: TransactionWithLedger[];
   auditLogs: AuditLogItem[];
   accounts: AccountRecord[];
   categories: CategoryRecord[];
   baseCurrency: string;
+  pagination: {
+    nextCursor: string | null;
+    hasMore: boolean;
+    totalMatchingCount: number;
+    summary: PaginatedTransactionsResult["summary"];
+    ledgerStats: PaginatedTransactionsResult["ledgerStats"];
+  };
 }
 
 function formatLocalIsoDate(date: Date): string {
@@ -335,14 +346,18 @@ export async function createTransactionAction(input: CreateTransactionInput) {
 
     let ruleSuggestion: LearnOnEditSuggestion | null = null;
     if (!useSplit && categoryId) {
-      const [rules, allTransactions] = await Promise.all([
+      const [rules, recentPage] = await Promise.all([
         store.getRules(),
-        store.getTransactions(),
+        store.getTransactionsPaginated({
+          limit: 250,
+          status: "posted",
+          excludeReversals: true,
+        }),
       ]);
       ruleSuggestion = buildSingleTransactionRuleSuggestion({
         transaction: newTransaction,
         categoryId,
-        transactions: allTransactions,
+        transactions: recentPage.items,
         rules,
         categories,
       });
@@ -386,8 +401,10 @@ export async function reverseTransactionAction(transactionId: string, reason: st
       new Date().toISOString()
     );
 
-    await store.addTransaction(reversalTx);
-    await store.markTransactionReversed(originalTx.id);
+    await store.reverseTransactionImmutably({
+      originalTransactionId: originalTx.id,
+      reversalTx,
+    });
     revalidateLedgerDependentPaths();
 
     return { success: true, reversalTransaction: reversalTx };
@@ -531,14 +548,18 @@ export async function editTransactionAction(input: EditTransactionInput) {
 
     let ruleSuggestion: LearnOnEditSuggestion | null = null;
     if (!isSplit && categoryId) {
-      const [rules, allTransactions] = await Promise.all([
+      const [rules, recentPage] = await Promise.all([
         store.getRules(),
-        store.getTransactions(),
+        store.getTransactionsPaginated({
+          limit: 250,
+          status: "posted",
+          excludeReversals: true,
+        }),
       ]);
       ruleSuggestion = buildSingleTransactionRuleSuggestion({
         transaction: replacementTx,
         categoryId,
-        transactions: allTransactions,
+        transactions: recentPage.items,
         rules,
         categories,
       });
@@ -569,12 +590,32 @@ export async function getTransactionsAction(filters?: {
 }
 
 /**
- * Retrieves separated page bundle with deterministic hash fallback for all ledger records
+ * Retrieves cursor-paginated transactions with server-side SQL filter pushdown
  */
-export async function getTransactionsPageDataAction(): Promise<TransactionsPageData> {
-  const [rawTransactions, auditLogs, accounts, categories, activeUserId] =
+export async function getTransactionsPaginatedAction(
+  query?: PaginatedTransactionsQuery
+): Promise<PaginatedTransactionsResult> {
+  const result = await store.getTransactionsPaginated(query);
+  return {
+    ...result,
+    items: result.items.map((tx) => ({
+      ...tx,
+      deduplicationHash: tx.deduplicationHash || computeFallbackLedgerHash(tx),
+    })),
+  };
+}
+
+/**
+ * Retrieves separated page bundle with cursor pagination and deterministic hash fallback
+ */
+export async function getTransactionsPageDataAction(options?: {
+  limit?: number;
+}): Promise<TransactionsPageData> {
+  const [paginated, auditLogs, accounts, categories, activeUserId] =
     await Promise.all([
-      store.getTransactions(),
+      store.getTransactionsPaginated({
+        limit: options?.limit ?? DEFAULT_TRANSACTIONS_PAGE_SIZE,
+      }),
       store.getAuditLogs(),
       store.getAccounts(),
       store.getCategories(),
@@ -584,7 +625,7 @@ export async function getTransactionsPageDataAction(): Promise<TransactionsPageD
   const activeUser = activeUserId ? await store.getUserById(activeUserId) : undefined;
   const baseCurrency = activeUser?.baseCurrency || "AUD";
 
-  const transactions = rawTransactions.map((tx) => ({
+  const transactions = paginated.items.map((tx) => ({
     ...tx,
     deduplicationHash: tx.deduplicationHash || computeFallbackLedgerHash(tx),
   }));
@@ -595,6 +636,13 @@ export async function getTransactionsPageDataAction(): Promise<TransactionsPageD
     accounts,
     categories,
     baseCurrency,
+    pagination: {
+      nextCursor: paginated.nextCursor,
+      hasMore: paginated.hasMore,
+      totalMatchingCount: paginated.totalMatchingCount,
+      summary: paginated.summary,
+      ledgerStats: paginated.ledgerStats,
+    },
   };
 }
 

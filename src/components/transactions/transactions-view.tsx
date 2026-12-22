@@ -49,7 +49,9 @@ import {
   createTransactionAction,
   editTransactionAction,
   getTransactionsPageDataAction,
+  getTransactionsPaginatedAction,
   reverseTransactionAction,
+  type TransactionsPageData,
 } from "@/actions/transactions";
 import { AuditLogItem, TransactionWithLedger } from "@/lib/store";
 import {
@@ -73,6 +75,7 @@ type SortColumn = "date" | "description" | "account" | "category" | "amount";
 interface TransactionsViewProps {
   initialTransactions: TransactionWithLedger[];
   initialAuditLogs: AuditLogItem[];
+  initialPagination?: TransactionsPageData["pagination"];
   accounts: { id: string; name: string }[];
   categories: {
     id: string;
@@ -148,6 +151,7 @@ function SortIcon({
 export function TransactionsView({
   initialTransactions,
   initialAuditLogs,
+  initialPagination,
   accounts,
   categories,
   baseCurrency = "AUD",
@@ -161,6 +165,28 @@ export function TransactionsView({
 
   const [transactionsList, setTransactionsList] = useState(initialTransactions);
   const [auditLogs, setAuditLogs] = useState(initialAuditLogs);
+  const [nextCursor, setNextCursor] = useState<string | null>(
+    initialPagination?.nextCursor ?? null
+  );
+  const [hasMore, setHasMore] = useState<boolean>(
+    Boolean(initialPagination?.hasMore)
+  );
+  const [totalMatchingCount, setTotalMatchingCount] = useState<number>(
+    initialPagination?.totalMatchingCount ?? initialTransactions.length
+  );
+  const [serverSummary, setServerSummary] = useState<
+    TransactionsPageData["pagination"]["summary"] | null
+  >(initialPagination?.summary ?? null);
+  const [serverLedgerStats, setServerLedgerStats] = useState<
+    TransactionsPageData["pagination"]["ledgerStats"] | null
+  >(initialPagination?.ledgerStats ?? null);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const hasUnloadedHistory = Boolean(
+    initialPagination?.hasMore ||
+      hasMore ||
+      (serverLedgerStats && serverLedgerStats.total > transactionsList.length)
+  );
+  const didMountFilterRef = useRef(false);
   const [activeTab, setActiveTab] = useState<"transactions" | "ledger">(initialTab);
   const [actionMessage, setActionMessage] = useState<{
     type: "success" | "error";
@@ -299,7 +325,92 @@ export function TransactionsView({
     const fresh = await getTransactionsPageDataAction();
     setTransactionsList(fresh.transactions);
     setAuditLogs(fresh.auditLogs);
+    setNextCursor(fresh.pagination.nextCursor);
+    setHasMore(fresh.pagination.hasMore);
+    setTotalMatchingCount(fresh.pagination.totalMatchingCount);
+    setServerSummary(fresh.pagination.summary);
+    setServerLedgerStats(fresh.pagination.ledgerStats);
     router.refresh();
+  };
+
+  // Debounced server-side filter pushdown for large cursor-paginated ledgers
+  useEffect(() => {
+    if (!hasUnloadedHistory || activeTab !== "transactions") return;
+    if (!didMountFilterRef.current) {
+      didMountFilterRef.current = true;
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      void (async () => {
+        const res = await getTransactionsPaginatedAction({
+          limit: 50,
+          accountId: selectedAccount,
+          categoryId: selectedCategory,
+          type: selectedType,
+          search,
+          status: "posted",
+          excludeReversals: true,
+        });
+        setTransactionsList(res.items);
+        setNextCursor(res.nextCursor);
+        setHasMore(res.hasMore);
+        setTotalMatchingCount(res.totalMatchingCount);
+        setServerSummary(res.summary);
+        setServerLedgerStats(res.ledgerStats);
+      })();
+    }, 250);
+
+    return () => clearTimeout(timer);
+  }, [
+    hasUnloadedHistory,
+    activeTab,
+    selectedAccount,
+    selectedCategory,
+    selectedType,
+    search,
+  ]);
+
+  const handleLoadMore = async (tab: "transactions" | "ledger") => {
+    if (!nextCursor || isLoadingMore) return;
+    setIsLoadingMore(true);
+    try {
+      const res = await getTransactionsPaginatedAction(
+        tab === "transactions"
+          ? {
+              cursor: nextCursor,
+              limit: 50,
+              accountId: selectedAccount,
+              categoryId: selectedCategory,
+              type: selectedType,
+              search,
+              status: "posted",
+              excludeReversals: true,
+            }
+          : {
+              cursor: nextCursor,
+              limit: 50,
+            }
+      );
+      setTransactionsList((prev) => {
+        const seen = new Set(prev.map((item) => item.id));
+        const merged = [...prev];
+        for (const item of res.items) {
+          if (!seen.has(item.id)) {
+            seen.add(item.id);
+            merged.push(item);
+          }
+        }
+        return merged;
+      });
+      setNextCursor(res.nextCursor);
+      setHasMore(res.hasMore);
+      setTotalMatchingCount(res.totalMatchingCount);
+      setServerSummary(res.summary);
+      setServerLedgerStats(res.ledgerStats);
+    } finally {
+      setIsLoadingMore(false);
+    }
   };
 
   // Ordered category hierarchy for dropdowns & parent-inclusive filter
@@ -402,6 +513,14 @@ export function TransactionsView({
   ]);
 
   const activeTotals = useMemo(() => {
+    if (hasUnloadedHistory && serverSummary) {
+      return {
+        count: serverSummary.activeCount,
+        inflow: serverSummary.totalInflow,
+        outflow: serverSummary.totalOutflow,
+        net: serverSummary.netCashFlow,
+      };
+    }
     let inflow = 0;
     let outflow = 0;
     for (const tx of filteredActiveTransactions) {
@@ -415,7 +534,7 @@ export function TransactionsView({
       outflow: Math.round(outflow * 100) / 100,
       net: Math.round((inflow - outflow) * 100) / 100,
     };
-  }, [filteredActiveTransactions]);
+  }, [filteredActiveTransactions, hasUnloadedHistory, serverSummary]);
 
   // Ledger Lookups & Timeline Filter
   const { txById, reversalByOriginalId, editedTxIds, ledgerStats } = useMemo(() => {
@@ -447,14 +566,17 @@ export function TransactionsView({
       txById: byId,
       reversalByOriginalId: revByOrig,
       editedTxIds: editedIds,
-      ledgerStats: {
-        total: transactionsList.length,
-        posted: postedCount,
-        reversed: reversedCount,
-        reversals: reversalEntryCount,
-      },
+      ledgerStats:
+        hasUnloadedHistory && serverLedgerStats
+          ? serverLedgerStats
+          : {
+              total: transactionsList.length,
+              posted: postedCount,
+              reversed: reversedCount,
+              reversals: reversalEntryCount,
+            },
     };
-  }, [transactionsList, auditLogs]);
+  }, [transactionsList, auditLogs, hasUnloadedHistory, serverLedgerStats]);
 
   const filteredLedgerRecords = useMemo(() => {
     const list = transactionsList.filter((tx) => {
@@ -868,14 +990,18 @@ export function TransactionsView({
             <Receipt className="h-3.5 w-3.5" />
             <span>Transactions</span>
             <Badge variant="secondary" className="text-[10px] px-1.5 py-0 font-mono">
-              {activeTransactions.length}
+              {hasUnloadedHistory && serverLedgerStats
+                ? serverLedgerStats.posted
+                : activeTransactions.length}
             </Badge>
           </TabsTrigger>
           <TabsTrigger value="ledger" className="text-xs gap-2">
             <History className="h-3.5 w-3.5" />
             <span>Immutable Ledger</span>
             <Badge variant="outline" className="text-[10px] px-1.5 py-0 font-mono">
-              {transactionsList.length}
+              {hasUnloadedHistory && serverLedgerStats
+                ? serverLedgerStats.total
+                : transactionsList.length}
             </Badge>
           </TabsTrigger>
         </TabsList>
@@ -1218,6 +1344,23 @@ export function TransactionsView({
                   )}
                 </TableBody>
               </Table>
+              {hasMore && (
+                <div className="p-3.5 border-t bg-muted/20 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-muted-foreground">
+                  <span>
+                    Showing {filteredActiveTransactions.length} of{" "}
+                    {Math.max(totalMatchingCount, filteredActiveTransactions.length)} matching records
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={isLoadingMore}
+                    onClick={() => void handleLoadMore("transactions")}
+                  >
+                    {isLoadingMore ? "Loading..." : "Load More Transactions"}
+                  </Button>
+                </div>
+              )}
             </CardContent>
           </Card>
         </TabsContent>
@@ -1574,6 +1717,23 @@ export function TransactionsView({
                       </div>
                     );
                   })}
+                </div>
+              )}
+              {hasMore && (
+                <div className="mt-4 pt-3.5 border-t flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-muted-foreground">
+                  <span>
+                    Showing {transactionsList.length} of{" "}
+                    {Math.max(ledgerStats.total, transactionsList.length)} ledger records
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={isLoadingMore}
+                    onClick={() => void handleLoadMore("ledger")}
+                  >
+                    {isLoadingMore ? "Loading..." : "Load More Ledger Records"}
+                  </Button>
                 </div>
               )}
             </CardContent>

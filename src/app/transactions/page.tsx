@@ -1,3 +1,5 @@
+import { redirect } from "next/navigation";
+import { getAuthStatusAction } from "@/actions/auth";
 import { getTransactionsPageDataAction } from "@/actions/transactions";
 import { TransactionsView } from "@/components/transactions/transactions-view";
 
@@ -8,6 +10,10 @@ export default async function TransactionsPage({
 }: {
   searchParams?: Promise<{ action?: string; tab?: string }>;
 }) {
+  const { initialized, user } = await getAuthStatusAction();
+  if (!initialized) redirect("/setup");
+  if (!user) redirect("/login");
+
   const resolvedParams = searchParams ? await searchParams : undefined;
   const data = await getTransactionsPageDataAction();
 
@@ -15,6 +21,7 @@ export default async function TransactionsPage({
     <TransactionsView
       initialTransactions={data.transactions}
       initialAuditLogs={data.auditLogs}
+      initialPagination={data.pagination}
       accounts={data.accounts}
       categories={data.categories}
       baseCurrency={data.baseCurrency}
