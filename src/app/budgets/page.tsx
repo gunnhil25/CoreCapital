@@ -1,3 +1,5 @@
+import { redirect } from "next/navigation";
+import { getAuthStatusAction } from "@/actions/auth";
 import { getBudgetsAction, getSpendingAnomaliesAction } from "@/actions/budgets";
 import { getCategoriesAction } from "@/actions/transactions";
 import { BudgetsView } from "@/components/budgets/budgets-view";
@@ -5,15 +7,22 @@ import { BudgetsView } from "@/components/budgets/budgets-view";
 export const dynamic = "force-dynamic";
 
 export default async function BudgetsPage() {
-  const budgets = await getBudgetsAction();
-  const anomalies = await getSpendingAnomaliesAction();
-  const categories = await getCategoriesAction();
+  const { initialized, user } = await getAuthStatusAction();
+  if (!initialized) redirect("/setup");
+  if (!user) redirect("/login");
+
+  const [budgets, anomalies, categories] = await Promise.all([
+    getBudgetsAction(),
+    getSpendingAnomaliesAction(),
+    getCategoriesAction(),
+  ]);
 
   return (
     <BudgetsView
       initialBudgets={budgets}
       anomalies={anomalies}
       categories={categories}
+      baseCurrency={user.baseCurrency}
     />
   );
 }

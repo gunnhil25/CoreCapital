@@ -1,10 +1,15 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { store, BudgetItem } from "@/lib/store";
+import {
+  store,
+  BudgetItem,
+  type BudgetPeriodScope,
+  type BudgetQueryOptions,
+} from "@/lib/store";
 import { formatCategoryDisplayLabel } from "@/lib/category-utils";
 
-export type { BudgetItem };
+export type { BudgetItem, BudgetPeriodScope, BudgetQueryOptions };
 
 export interface SpendingAnomalyItem {
   id: string;
@@ -16,8 +21,10 @@ export interface SpendingAnomalyItem {
   severity: "high" | "medium" | "low";
 }
 
-export async function getBudgetsAction(): Promise<BudgetItem[]> {
-  return store.getBudgets();
+export async function getBudgetsAction(
+  options?: BudgetQueryOptions
+): Promise<BudgetItem[]> {
+  return store.getBudgets(undefined, options);
 }
 
 export async function createBudgetAction(input: {
@@ -26,17 +33,28 @@ export async function createBudgetAction(input: {
   allocatedAmount: number;
   period: "monthly" | "weekly" | "yearly";
   alertThresholdPct?: number;
+  scope?: BudgetPeriodScope;
 }) {
-  if (!input.categoryId || !Number.isFinite(input.allocatedAmount) || input.allocatedAmount <= 0) {
-    return { success: false, error: "Budget amount must be greater than zero." };
-  }
-  const budget = await store.addBudget(input);
-  const budgets = await store.getBudgets();
-  revalidatePath("/budgets");
-  revalidatePath("/accounts");
-  revalidatePath("/");
+  try {
+    if (!input.categoryId || !Number.isFinite(input.allocatedAmount) || input.allocatedAmount <= 0) {
+      return { success: false, error: "Budget amount must be greater than zero." };
+    }
+    const budget = await store.addBudget(input);
+    const budgets = await store.getBudgets(
+      undefined,
+      input.scope ? { scope: input.scope } : undefined
+    );
+    revalidatePath("/budgets");
+    revalidatePath("/accounts");
+    revalidatePath("/");
 
-  return { success: true, budget, budgets };
+    return { success: true, budget, budgets };
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Failed to save budget cap.",
+    };
+  }
 }
 
 export async function updateBudgetAction(input: {
@@ -44,44 +62,72 @@ export async function updateBudgetAction(input: {
   allocatedAmount: number;
   period: "monthly" | "weekly" | "yearly";
   alertThresholdPct?: number;
+  scope?: BudgetPeriodScope;
 }) {
-  if (!input.id || !Number.isFinite(input.allocatedAmount) || input.allocatedAmount <= 0) {
-    return { success: false, error: "Budget limit must be a positive number." };
+  try {
+    if (!input.id || !Number.isFinite(input.allocatedAmount) || input.allocatedAmount <= 0) {
+      return { success: false, error: "Budget limit must be a positive number." };
+    }
+
+    const budget = await store.updateBudget(input.id, {
+      allocatedAmount: input.allocatedAmount,
+      period: input.period,
+      alertThresholdPct: input.alertThresholdPct,
+    });
+    if (!budget) {
+      return { success: false, error: "Budget cap not found." };
+    }
+
+    const budgets = await store.getBudgets(
+      undefined,
+      input.scope ? { scope: input.scope } : undefined
+    );
+    revalidatePath("/budgets");
+    revalidatePath("/accounts");
+    revalidatePath("/");
+
+    return { success: true, budget, budgets };
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Failed to update budget cap.",
+    };
   }
-
-  const budget = await store.updateBudget(input.id, {
-    allocatedAmount: input.allocatedAmount,
-    period: input.period,
-    alertThresholdPct: input.alertThresholdPct,
-  });
-  if (!budget) {
-    return { success: false, error: "Budget cap not found." };
-  }
-
-  const budgets = await store.getBudgets();
-  revalidatePath("/budgets");
-  revalidatePath("/accounts");
-  revalidatePath("/");
-
-  return { success: true, budget, budgets };
 }
 
-export async function deleteBudgetAction(id: string) {
-  await store.deleteBudget(id);
-  const budgets = await store.getBudgets();
-  revalidatePath("/budgets");
-  revalidatePath("/accounts");
-  revalidatePath("/");
+export async function deleteBudgetAction(id: string, scope?: BudgetPeriodScope) {
+  try {
+    await store.deleteBudget(id);
+    const budgets = await store.getBudgets(
+      undefined,
+      scope ? { scope } : undefined
+    );
+    revalidatePath("/budgets");
+    revalidatePath("/accounts");
+    revalidatePath("/");
 
-  return { success: true, budgets };
+    return { success: true, budgets };
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Failed to delete budget cap.",
+    };
+  }
 }
 
-export async function getSpendingAnomaliesAction(): Promise<SpendingAnomalyItem[]> {
-  const [budgets, transactions, categories] = await Promise.all([
-    store.getBudgets(),
-    store.getTransactions(),
+export async function getSpendingAnomaliesAction(
+  options?: BudgetQueryOptions
+): Promise<SpendingAnomalyItem[]> {
+  const [budgets, recentPage, categories] = await Promise.all([
+    store.getBudgets(undefined, options),
+    store.getTransactionsPaginated({
+      limit: 200,
+      status: "posted",
+      excludeReversals: true,
+    }),
     store.getCategories(),
   ]);
+  const transactions = recentPage.items;
 
   const childrenByParent = new Map<string, string[]>();
   for (const cat of categories) {

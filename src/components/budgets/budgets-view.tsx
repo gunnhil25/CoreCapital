@@ -36,8 +36,10 @@ import {
 } from "@/lib/category-utils";
 import {
   BudgetItem,
+  type BudgetPeriodScope,
   createBudgetAction,
   deleteBudgetAction,
+  getBudgetsAction,
   updateBudgetAction,
 } from "@/actions/budgets";
 
@@ -59,9 +61,16 @@ interface BudgetsViewProps {
     parentId?: string | null;
     sortOrder?: number;
   }>;
+  baseCurrency?: string;
 }
 
-export function BudgetsView({ initialBudgets, anomalies, categories }: BudgetsViewProps) {
+export function BudgetsView({
+  initialBudgets,
+  anomalies,
+  categories,
+  baseCurrency = "AUD",
+}: BudgetsViewProps) {
+  const fmt = (val: number) => formatCurrency(val, baseCurrency);
   const router = useRouter();
   const orderedCategories = useMemo(
     () => sortAndFlattenCategories(categories),
@@ -80,6 +89,7 @@ export function BudgetsView({ initialBudgets, anomalies, categories }: BudgetsVi
   }, [orderedCategories]);
 
   const [budgets, setBudgets] = useState(initialBudgets);
+  const [periodScope, setPeriodScope] = useState<BudgetPeriodScope>("all");
   const [activeTab, setActiveTab] = useState("budgets");
   const [isPending, startTransition] = useTransition();
   const [feedback, setFeedback] = useState<{
@@ -224,6 +234,7 @@ export function BudgetsView({ initialBudgets, anomalies, categories }: BudgetsVi
           allocatedAmount: amountNum,
           period,
           alertThresholdPct: thresholdNum,
+          scope: periodScope,
         });
         if (!res.success || !res.budgets) {
           setModalError(res.error || "Failed to update budget cap.");
@@ -244,6 +255,7 @@ export function BudgetsView({ initialBudgets, anomalies, categories }: BudgetsVi
           allocatedAmount: amountNum,
           period,
           alertThresholdPct: thresholdNum,
+          scope: periodScope,
         });
         if (!res.success || !res.budgets) {
           setModalError(res.error || "Failed to save budget cap.");
@@ -269,7 +281,7 @@ export function BudgetsView({ initialBudgets, anomalies, categories }: BudgetsVi
         deleteTarget.categoryId,
         categories
       );
-      const res = await deleteBudgetAction(deleteTarget.id);
+      const res = await deleteBudgetAction(deleteTarget.id, periodScope);
       setDeleteTarget(null);
       if (res.success && res.budgets) {
         setBudgets(res.budgets);
@@ -279,6 +291,15 @@ export function BudgetsView({ initialBudgets, anomalies, categories }: BudgetsVi
         });
         router.refresh();
       }
+    });
+  };
+
+  const handleChangePeriodScope = (nextScope: BudgetPeriodScope) => {
+    if (nextScope === periodScope) return;
+    setPeriodScope(nextScope);
+    startTransition(async () => {
+      const fresh = await getBudgetsAction({ scope: nextScope });
+      setBudgets(fresh);
     });
   };
 
@@ -294,7 +315,33 @@ export function BudgetsView({ initialBudgets, anomalies, categories }: BudgetsVi
             Category spending thresholds • Outlier detection • Financial investigation table
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <div
+            role="group"
+            aria-label="Budget period scope"
+            className="inline-flex rounded-lg border bg-muted/50 p-0.5"
+          >
+            <Button
+              type="button"
+              size="sm"
+              variant={periodScope === "all" ? "secondary" : "ghost"}
+              className="h-8 text-xs px-2.5"
+              disabled={isPending}
+              onClick={() => handleChangePeriodScope("all")}
+            >
+              All Ledger
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={periodScope === "current_period" ? "secondary" : "ghost"}
+              className="h-8 text-xs px-2.5"
+              disabled={isPending}
+              onClick={() => handleChangePeriodScope("current_period")}
+            >
+              Current Period
+            </Button>
+          </div>
           <Button onClick={() => openCreateBudgetModal()} className="gap-1.5 shadow-sm">
             <Plus className="h-4 w-4" />
             Set Budget Cap
@@ -349,9 +396,14 @@ export function BudgetsView({ initialBudgets, anomalies, categories }: BudgetsVi
             <CardContent className="p-5 space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
-                  <span className="text-xs text-muted-foreground">Overall Monthly Allocation</span>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs text-muted-foreground">Overall Monthly Allocation</span>
+                    <Badge variant="outline" className="text-[10px] font-mono py-0">
+                      {periodScope === "current_period" ? "Current Period Window" : "All Ledger"}
+                    </Badge>
+                  </div>
                   <div className="text-2xl font-bold font-mono">
-                    {formatCurrency(totalSpent)} / {formatCurrency(totalCap)}
+                    {fmt(totalSpent)} / {fmt(totalCap)}
                   </div>
                 </div>
                 <div className="text-right">
@@ -362,7 +414,7 @@ export function BudgetsView({ initialBudgets, anomalies, categories }: BudgetsVi
                     {overallPct}% Consumed
                   </Badge>
                   <p className="text-[11px] text-muted-foreground mt-0.5">
-                    Remaining Buffer: {formatCurrency(Math.max(0, totalCap - totalSpent))}
+                    Remaining Buffer: {fmt(Math.max(0, totalCap - totalSpent))}
                   </p>
                 </div>
               </div>
@@ -466,9 +518,9 @@ export function BudgetsView({ initialBudgets, anomalies, categories }: BudgetsVi
                         </div>
                         <CardTitle className="text-lg font-bold font-mono mt-1.5 flex items-baseline justify-between gap-2">
                           <span>
-                            {formatCurrency(b.spentAmount)}{" "}
+                            {fmt(b.spentAmount)}{" "}
                             <span className="text-xs font-normal text-muted-foreground font-sans">
-                              of {formatCurrency(b.allocatedAmount)}
+                              of {fmt(b.allocatedAmount)}
                             </span>
                           </span>
                           <div className="flex items-center gap-0.5">
@@ -526,8 +578,8 @@ export function BudgetsView({ initialBudgets, anomalies, categories }: BudgetsVi
                           <span>{b.percentageSpent.toFixed(0)}% Used</span>
                           <span>
                             {b.remainingAmount >= 0
-                              ? `${formatCurrency(b.remainingAmount)} left`
-                              : `Over by ${formatCurrency(Math.abs(b.remainingAmount))}`}
+                              ? `${fmt(b.remainingAmount)} left`
+                              : `Over by ${fmt(Math.abs(b.remainingAmount))}`}
                           </span>
                         </div>
 
@@ -537,15 +589,15 @@ export function BudgetsView({ initialBudgets, anomalies, categories }: BudgetsVi
                             <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                               <span>Nested Sub-Caps ({subCaps.length})</span>
                               <span className="font-mono">
-                                {formatCurrency(subCapsAllocatedTotal)} /{" "}
-                                {formatCurrency(b.allocatedAmount)}
+                                {fmt(subCapsAllocatedTotal)} /{" "}
+                                {fmt(b.allocatedAmount)}
                               </span>
                             </div>
 
                             {exceedsParentCap && (
                               <div className="px-2.5 py-1.5 rounded-md border border-amber-500/30 bg-amber-500/10 text-[10px] text-amber-700 dark:text-amber-300">
-                                Sub-caps ({formatCurrency(subCapsAllocatedTotal)}) exceed parent cap (
-                                {formatCurrency(b.allocatedAmount)}).
+                                Sub-caps ({fmt(subCapsAllocatedTotal)}) exceed parent cap (
+                                {fmt(b.allocatedAmount)}).
                               </div>
                             )}
 
@@ -618,8 +670,8 @@ export function BudgetsView({ initialBudgets, anomalies, categories }: BudgetsVi
 
                                   <div className="flex items-center justify-between text-[10px] font-mono text-muted-foreground">
                                     <span>
-                                      {formatCurrency(sc.spentAmount)} /{" "}
-                                      {formatCurrency(sc.allocatedAmount)}
+                                      {fmt(sc.spentAmount)} /{" "}
+                                      {fmt(sc.allocatedAmount)}
                                     </span>
                                     <span>{sc.percentageSpent.toFixed(0)}%</span>
                                   </div>
@@ -629,7 +681,7 @@ export function BudgetsView({ initialBudgets, anomalies, categories }: BudgetsVi
 
                             {unallocatedSubSpend > 0.01 && (
                               <p className="text-[10px] text-muted-foreground font-mono">
-                                Other / un-capped sub-spend: {formatCurrency(unallocatedSubSpend)}
+                                Other / un-capped sub-spend: {fmt(unallocatedSubSpend)}
                               </p>
                             )}
                           </div>
@@ -725,7 +777,7 @@ export function BudgetsView({ initialBudgets, anomalies, categories }: BudgetsVi
                         {anom.anomalyType}
                       </TableCell>
                       <TableCell className="text-right font-mono font-bold text-xs sm:text-sm text-rose-600 dark:text-rose-400">
-                        {formatCurrency(anom.amount)}
+                        {fmt(anom.amount)}
                       </TableCell>
                       <TableCell className="text-center">
                         <Badge
@@ -819,7 +871,7 @@ export function BudgetsView({ initialBudgets, anomalies, categories }: BudgetsVi
 
               <div className="grid grid-cols-3 gap-3">
                 <div className="space-y-1">
-                  <Label>Limit ($ AUD)</Label>
+                  <Label>Limit ({baseCurrency})</Label>
                   <Input
                     type="number"
                     step="10"
