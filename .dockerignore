@@ -12,3 +12,12 @@ README.md
 data/backups/*.json
 src/__tests__
 vitest.config.mts
+icons
+e2e
+playwright.config.ts
+playwright-report
+test-results
+blob-report
+coverage
+*.tsbuildinfo
+.npm-cache
