@@ -459,11 +459,11 @@ export function RulesView({
     <div className="space-y-6">
       {/* Page Title */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
+        <div className="space-y-1">
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
             Classification Rules Engine
           </h1>
-          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+          <p className="text-xs sm:text-sm text-muted-foreground">
             Priority-ordered automatic transaction tagger • Sub-category refinement • Regex &amp; ILIKE matching
           </p>
         </div>
@@ -574,11 +574,11 @@ export function RulesView({
                       <code className="text-[11px] font-mono bg-muted px-1.5 py-0.5 rounded text-primary">
                         contains &ldquo;{s.matchValue}&rdquo;
                       </code>
-                      <Badge variant="outline" className="text-[10px] font-mono py-0">
+                      <Badge variant="outline" className="text-[10px] px-2 py-0.5 font-mono">
                         {s.occurrenceCount} {s.occurrenceCount === 1 ? "tx" : "txs"}
                       </Badge>
                       {s.isRecurring && (
-                        <Badge variant="info" className="text-[9px] font-mono py-0">
+                        <Badge variant="info" className="text-[10px] px-2 py-0.5 font-mono">
                           Recurring
                         </Badge>
                       )}
@@ -590,7 +590,7 @@ export function RulesView({
                             ? "secondary"
                             : "warning"
                         }
-                        className="text-[9px] font-mono py-0"
+                        className="text-[10px] px-2 py-0.5 font-mono"
                       >
                         {s.confidence === "high"
                           ? "High Confidence"
@@ -655,7 +655,7 @@ export function RulesView({
 
       {/* Rules Table Card */}
       <Card className="border-border/60 overflow-hidden">
-        <CardHeader className="p-4 pb-2 border-b bg-muted/20 flex flex-row items-center justify-between">
+        <CardHeader className="p-4 pb-3 border-b bg-muted/20 flex flex-row items-center justify-between gap-3">
           <div>
             <CardTitle className="text-sm font-semibold flex items-center gap-2">
               <SlidersHorizontal className="h-4 w-4 text-sky-500" />
@@ -704,7 +704,7 @@ export function RulesView({
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-1.5 font-mono text-xs">
-                        <Badge variant="outline" className="text-[10px] py-0">
+                        <Badge variant="outline" className="text-[10px] px-2 py-0.5">
                           {rule.matchType}
                         </Badge>
                         <code className="text-sky-600 dark:text-sky-400 bg-muted/60 px-1.5 py-0.5 rounded">
@@ -725,7 +725,7 @@ export function RulesView({
                           {targetCat?.displayLabel || targetCat?.name || "Category"}
                         </span>
                         {targetCat?.depth === 1 && (
-                          <Badge variant="secondary" className="text-[9px] px-1 py-0 font-mono">
+                          <Badge variant="secondary" className="text-[10px] px-2 py-0.5 font-mono">
                             Sub
                           </Badge>
                         )}
@@ -737,7 +737,7 @@ export function RulesView({
                     <TableCell className="text-center">
                       <Badge
                         variant={rule.isActive ? "success" : "secondary"}
-                        className="text-[9px] px-1.5 py-0 font-mono"
+                        className="text-[10px] px-2 py-0.5 font-mono"
                       >
                         {rule.isActive ? "ACTIVE" : "PAUSED"}
                       </Badge>
@@ -955,7 +955,7 @@ export function RulesView({
                         <span className="truncate font-medium">
                           {m.cleanDescription}
                         </span>
-                        <Badge variant="outline" className="text-[9px] py-0 shrink-0">
+                        <Badge variant="outline" className="text-[10px] px-2 py-0.5 shrink-0">
                           {m.categoryName}
                         </Badge>
                       </div>

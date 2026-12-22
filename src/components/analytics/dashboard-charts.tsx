@@ -99,7 +99,7 @@ export function DashboardCharts({
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
       {/* Cash Flow Comparison Bar Chart */}
       <div className="lg:col-span-2 rounded-xl border bg-card p-5 space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-3">
           <div>
             <h3 className="text-sm font-semibold">Monthly Income vs Outflow</h3>
             <p className="text-xs text-muted-foreground">Historical 6-Month Inflow & Burn</p>
@@ -137,7 +137,7 @@ export function DashboardCharts({
                   content={({ active, payload, label }) => {
                     if (active && payload && payload.length) {
                       return (
-                        <div className="rounded-lg border bg-background/95 backdrop-blur-md p-2.5 shadow-lg text-xs space-y-1">
+                        <div className="rounded-lg border bg-background/95 backdrop-blur-md p-3 shadow-lg text-xs space-y-1">
                           <p className="font-semibold">{label}</p>
                           <p className="text-emerald-500 font-mono">
                             Inflow: {fmt(payload[0]?.value as number)}
@@ -300,7 +300,7 @@ export function DashboardCharts({
             return (
               <div
                 key={itemKey}
-                className="flex items-center justify-between gap-1 px-1 py-0.5 truncate"
+                className="flex items-center justify-between gap-1.5 px-2 py-1 truncate"
               >
                 <span className="flex items-center gap-1.5 min-w-0">
                   <span

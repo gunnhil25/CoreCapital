@@ -877,11 +877,11 @@ export function TransactionsView({
     <div className="space-y-6">
       {/* Header Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
+        <div className="space-y-1">
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
             Transactions & Immutable Ledger
           </h1>
-          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+          <p className="text-xs sm:text-sm text-muted-foreground">
             Clean active transactions workspace separated from the tamper-evident double-entry audit timeline
           </p>
         </div>
@@ -989,7 +989,7 @@ export function TransactionsView({
           <TabsTrigger value="transactions" className="text-xs gap-2">
             <Receipt className="h-3.5 w-3.5" />
             <span>Transactions</span>
-            <Badge variant="secondary" className="text-[10px] px-1.5 py-0 font-mono">
+            <Badge variant="secondary" className="text-[10px] px-1.5 py-0.5 font-mono">
               {hasUnloadedHistory && serverLedgerStats
                 ? serverLedgerStats.posted
                 : activeTransactions.length}
@@ -998,7 +998,7 @@ export function TransactionsView({
           <TabsTrigger value="ledger" className="text-xs gap-2">
             <History className="h-3.5 w-3.5" />
             <span>Immutable Ledger</span>
-            <Badge variant="outline" className="text-[10px] px-1.5 py-0 font-mono">
+            <Badge variant="outline" className="text-[10px] px-1.5 py-0.5 font-mono">
               {hasUnloadedHistory && serverLedgerStats
                 ? serverLedgerStats.total
                 : transactionsList.length}
@@ -1013,7 +1013,7 @@ export function TransactionsView({
           {/* Active Summary Strip */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <Card className="border-border/60">
-              <CardContent className="p-3.5">
+              <CardContent className="p-4 space-y-1">
                 <span className="text-[11px] text-muted-foreground block">
                   Active Transactions
                 </span>
@@ -1021,7 +1021,7 @@ export function TransactionsView({
               </CardContent>
             </Card>
             <Card className="border-border/60">
-              <CardContent className="p-3.5">
+              <CardContent className="p-4 space-y-1">
                 <span className="text-[11px] text-muted-foreground block">Total Inflow</span>
                 <span className="text-lg font-bold font-mono text-emerald-600 dark:text-emerald-400">
                   +{fmt(activeTotals.inflow)}
@@ -1029,7 +1029,7 @@ export function TransactionsView({
               </CardContent>
             </Card>
             <Card className="border-border/60">
-              <CardContent className="p-3.5">
+              <CardContent className="p-4 space-y-1">
                 <span className="text-[11px] text-muted-foreground block">Total Outflow</span>
                 <span className="text-lg font-bold font-mono text-foreground">
                   -{fmt(activeTotals.outflow)}
@@ -1037,7 +1037,7 @@ export function TransactionsView({
               </CardContent>
             </Card>
             <Card className="border-border/60">
-              <CardContent className="p-3.5">
+              <CardContent className="p-4 space-y-1">
                 <span className="text-[11px] text-muted-foreground block">Net Cash Flow</span>
                 <span
                   className={`text-lg font-bold font-mono ${
@@ -1057,7 +1057,7 @@ export function TransactionsView({
             <CardContent className="p-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                 <div className="relative">
-                  <Search className="h-4 w-4 absolute left-3 top-2.5 text-muted-foreground" />
+                  <Search className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     placeholder="Search description, merchant, notes..."
                     value={search}
@@ -1131,7 +1131,7 @@ export function TransactionsView({
 
           {/* Clean Active Transactions Table */}
           <Card className="border-border/60 overflow-hidden">
-            <CardHeader className="p-4 pb-2 border-b bg-muted/20 flex flex-row items-center justify-between">
+            <CardHeader className="p-4 pb-3 border-b bg-muted/20 flex flex-row items-center justify-between gap-3">
               <div>
                 <CardTitle className="text-sm font-semibold">Active Transactions</CardTitle>
                 <CardDescription className="text-xs">
@@ -1225,7 +1225,7 @@ export function TransactionsView({
                               {isAmended && (
                                 <Badge
                                   variant="outline"
-                                  className="text-[9px] px-1 py-0 border-indigo-500/40 text-indigo-500"
+                                  className="text-[10px] px-2 py-0.5 border-indigo-500/40 text-indigo-500"
                                 >
                                   Edited
                                 </Badge>
@@ -1233,7 +1233,7 @@ export function TransactionsView({
                               {tx.taxDeductionCategory && (
                                 <Badge
                                   variant="outline"
-                                  className="text-[9px] px-1.5 py-0 border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-mono"
+                                  className="text-[10px] px-2 py-0.5 border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-mono"
                                   title={`${ATO_CATEGORY_LABELS[tx.taxDeductionCategory]} (${tx.workUsePercent ?? 100}% work use)`}
                                 >
                                   ATO {tx.taxDeductionCategory}
@@ -1262,7 +1262,7 @@ export function TransactionsView({
                               <div className="space-y-1">
                                 <Badge
                                   variant="outline"
-                                  className="text-[10px] gap-1 px-1.5 py-0 border-sky-500/40 text-sky-500"
+                                  className="text-[10px] gap-1 px-2 py-0.5 border-sky-500/40 text-sky-500"
                                 >
                                   <Split className="h-3 w-3" />
                                   Split ({tx.ledgerEntries.length})
@@ -1372,7 +1372,7 @@ export function TransactionsView({
           {/* Ledger KPI Strip */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <Card className="border-border/60">
-              <CardContent className="p-3.5">
+              <CardContent className="p-4 space-y-1">
                 <span className="text-[11px] text-muted-foreground block">
                   Total Ledger Records
                 </span>
@@ -1380,7 +1380,7 @@ export function TransactionsView({
               </CardContent>
             </Card>
             <Card className="border-border/60">
-              <CardContent className="p-3.5">
+              <CardContent className="p-4 space-y-1">
                 <span className="text-[11px] text-muted-foreground block">Active Posted</span>
                 <span className="text-lg font-bold font-mono text-emerald-600 dark:text-emerald-400">
                   {ledgerStats.posted}
@@ -1388,7 +1388,7 @@ export function TransactionsView({
               </CardContent>
             </Card>
             <Card className="border-border/60">
-              <CardContent className="p-3.5">
+              <CardContent className="p-4 space-y-1">
                 <span className="text-[11px] text-muted-foreground block">
                   Reversed Originals
                 </span>
@@ -1398,7 +1398,7 @@ export function TransactionsView({
               </CardContent>
             </Card>
             <Card className="border-border/60">
-              <CardContent className="p-3.5">
+              <CardContent className="p-4 space-y-1">
                 <span className="text-[11px] text-muted-foreground block">
                   Reversal Entries
                 </span>
@@ -1414,7 +1414,7 @@ export function TransactionsView({
             <CardContent className="p-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 <div className="relative">
-                  <Search className="h-4 w-4 absolute left-3 top-2.5 text-muted-foreground" />
+                  <Search className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     placeholder="Search SHA-256 hash ID, TX ID, reason..."
                     value={ledgerSearch}
@@ -1531,18 +1531,18 @@ export function TransactionsView({
                                 {tx.status === "reversed" ? (
                                   <Badge
                                     variant="destructive"
-                                    className="text-[10px] py-0 font-mono"
+                                    className="text-[10px] px-2 py-0.5 font-mono"
                                   >
                                     REVERSED
                                   </Badge>
                                 ) : tx.isReversal ? (
-                                  <Badge variant="info" className="text-[10px] py-0 font-mono">
+                                  <Badge variant="info" className="text-[10px] px-2 py-0.5 font-mono">
                                     REVERSAL ENTRY
                                   </Badge>
                                 ) : (
                                   <Badge
                                     variant="success"
-                                    className="text-[10px] py-0 font-mono"
+                                    className="text-[10px] px-2 py-0.5 font-mono"
                                   >
                                     POSTED
                                   </Badge>
@@ -1550,7 +1550,7 @@ export function TransactionsView({
                                 {isAmended && !tx.isReversal && (
                                   <Badge
                                     variant="outline"
-                                    className="text-[10px] py-0 font-mono border-indigo-500/40 text-indigo-500"
+                                    className="text-[10px] px-2 py-0.5 font-mono border-indigo-500/40 text-indigo-500"
                                   >
                                     AMENDED
                                   </Badge>
@@ -1558,7 +1558,7 @@ export function TransactionsView({
                                 {tx.isSplit && (
                                   <Badge
                                     variant="outline"
-                                    className="text-[10px] py-0 font-mono border-sky-500/40 text-sky-500 gap-1"
+                                    className="text-[10px] px-2 py-0.5 font-mono border-sky-500/40 text-sky-500 gap-1"
                                   >
                                     <Split className="h-2.5 w-2.5" />
                                     SPLIT ({tx.ledgerEntries.length})
@@ -1596,7 +1596,7 @@ export function TransactionsView({
 
                           {/* Reversal Cross-References */}
                           {tx.isReversal && tx.reversesTransactionId && (
-                            <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/25 text-[11px] space-y-1">
+                            <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/25 text-[11px] space-y-1">
                               <div className="font-medium text-amber-700 dark:text-amber-300">
                                 Reason: {tx.reversalReason || "Reversal"}
                               </div>
@@ -1616,7 +1616,7 @@ export function TransactionsView({
                           )}
 
                           {tx.status === "reversed" && linkedReversal && (
-                            <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/25 text-[11px] space-y-1">
+                            <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/25 text-[11px] space-y-1">
                               <div className="font-medium text-rose-700 dark:text-rose-300">
                                 Superseded by Reversal ({linkedReversal.reversalReason || "Reversed"})
                               </div>
@@ -1636,7 +1636,7 @@ export function TransactionsView({
                           )}
 
                           {/* Double-Entry Ledger Legs */}
-                          <div className="rounded-lg border bg-muted/20 p-2.5 space-y-1 text-[11px]">
+                          <div className="rounded-lg border bg-muted/20 p-3 space-y-1.5 text-[11px]">
                             <span className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground">
                               Double-Entry Ledger Legs ({tx.ledgerEntries.length})
                             </span>
@@ -1649,7 +1649,7 @@ export function TransactionsView({
                                   <div className="flex items-center gap-1.5 min-w-0">
                                     <Badge
                                       variant="outline"
-                                      className="text-[9px] px-1 py-0 uppercase shrink-0"
+                                      className="text-[10px] px-1.5 py-0.5 uppercase shrink-0"
                                     >
                                       {le.entryType}
                                     </Badge>

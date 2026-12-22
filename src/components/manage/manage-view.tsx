@@ -615,11 +615,11 @@ export function ManageView({
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
+        <div className="space-y-1">
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
             Accounts & Categories
           </h1>
-          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+          <p className="text-xs sm:text-sm text-muted-foreground">
             Configure income & expense categories, nested sub-categories, custom ordering, and financial accounts
           </p>
         </div>
@@ -687,14 +687,14 @@ export function ManageView({
           <TabsTrigger value="categories" className="text-xs gap-2">
             <FolderTree className="h-3.5 w-3.5" />
             <span>Categories</span>
-            <Badge variant="secondary" className="text-[10px] px-1.5 py-0 font-mono">
+            <Badge variant="secondary" className="text-[10px] px-1.5 py-0.5 font-mono">
               {data.categories.length}
             </Badge>
           </TabsTrigger>
           <TabsTrigger value="accounts" className="text-xs gap-2">
             <WalletCards className="h-3.5 w-3.5" />
             <span>Accounts</span>
-            <Badge variant="outline" className="text-[10px] px-1.5 py-0 font-mono">
+            <Badge variant="outline" className="text-[10px] px-1.5 py-0.5 font-mono">
               {data.accounts.length}
             </Badge>
           </TabsTrigger>
@@ -727,7 +727,7 @@ export function ManageView({
           </div>
 
           <Card className="border-border/60 overflow-hidden">
-            <CardHeader className="p-4 pb-2 border-b bg-muted/20 flex flex-row items-center justify-between">
+            <CardHeader className="p-4 pb-3 border-b bg-muted/20 flex flex-row items-center justify-between gap-3">
               <div>
                 <CardTitle className="text-sm font-semibold">
                   Category & Sub-Category Hierarchy
@@ -829,22 +829,22 @@ export function ManageView({
                                     ? "info"
                                     : "outline"
                                 }
-                                className="text-[9px] py-0 uppercase font-mono"
+                                className="text-[10px] px-2 py-0.5 uppercase font-mono"
                               >
                                 {cat.type}
                               </Badge>
                               {cat.depth === 0 && childCount > 0 && (
-                                <Badge variant="secondary" className="text-[9px] py-0 font-mono">
+                                <Badge variant="secondary" className="text-[10px] px-2 py-0.5 font-mono">
                                   {childCount} sub-{childCount === 1 ? "category" : "categories"}
                                 </Badge>
                               )}
                               {usage.transactions > 0 && (
-                                <Badge variant="outline" className="text-[9px] py-0 font-mono text-muted-foreground">
+                                <Badge variant="outline" className="text-[10px] px-2 py-0.5 font-mono text-muted-foreground">
                                   {usage.transactions} {usage.transactions === 1 ? "tx" : "txs"}
                                 </Badge>
                               )}
                               {usage.rules > 0 && (
-                                <Badge variant="outline" className="text-[9px] py-0 font-mono text-muted-foreground">
+                                <Badge variant="outline" className="text-[10px] px-2 py-0.5 font-mono text-muted-foreground">
                                   {usage.rules} {usage.rules === 1 ? "rule" : "rules"}
                                 </Badge>
                               )}
@@ -854,7 +854,7 @@ export function ManageView({
                                 </span>
                               )}
                               {dropPos === "inside" && (
-                                <Badge variant="info" className="text-[9px] py-0 font-mono">
+                                <Badge variant="info" className="text-[10px] px-2 py-0.5 font-mono">
                                   Move under {cat.name}
                                 </Badge>
                               )}
@@ -955,7 +955,7 @@ export function ManageView({
         <TabsContent value="accounts" className="space-y-4">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <Card className="border-border/60">
-              <CardContent className="p-3.5">
+              <CardContent className="p-4 space-y-1">
                 <span className="text-[11px] text-muted-foreground block">
                   Active Liquid Assets
                 </span>
@@ -965,7 +965,7 @@ export function ManageView({
               </CardContent>
             </Card>
             <Card className="border-border/60">
-              <CardContent className="p-3.5">
+              <CardContent className="p-4 space-y-1">
                 <span className="text-[11px] text-muted-foreground block">
                   Investments & Super
                 </span>
@@ -975,7 +975,7 @@ export function ManageView({
               </CardContent>
             </Card>
             <Card className="border-border/60">
-              <CardContent className="p-3.5">
+              <CardContent className="p-4 space-y-1">
                 <span className="text-[11px] text-muted-foreground block">
                   Credit & Loans
                 </span>
@@ -985,7 +985,7 @@ export function ManageView({
               </CardContent>
             </Card>
             <Card className="border-border/60">
-              <CardContent className="p-3.5">
+              <CardContent className="p-4 space-y-1">
                 <span className="text-[11px] text-muted-foreground block">
                   Active Accounts
                 </span>
@@ -1012,12 +1012,12 @@ export function ManageView({
                         <div className="flex items-center gap-2 flex-wrap">
                           <CardTitle className="text-base truncate">{acc.name}</CardTitle>
                           {!acc.isActive && (
-                            <Badge variant="secondary" className="text-[9px] py-0 font-mono">
+                            <Badge variant="secondary" className="text-[10px] px-2 py-0.5 font-mono">
                               ARCHIVED
                             </Badge>
                           )}
                           {acc.isOffsetAccount && (
-                            <Badge variant="info" className="text-[9px] py-0 font-mono">
+                            <Badge variant="info" className="text-[10px] px-2 py-0.5 font-mono">
                               OFFSET
                             </Badge>
                           )}

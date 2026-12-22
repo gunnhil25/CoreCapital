@@ -129,11 +129,11 @@ export default async function DashboardPage() {
     <div className="space-y-6 animate-in fade-in-50 duration-300">
       {/* Page Title & Status Banner */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
+        <div className="space-y-1">
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
             Financial Cockpit
           </h1>
-          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+          <p className="text-xs sm:text-sm text-muted-foreground">
             Immutable Double-Entry Ledger • Proxmox LXC Host
           </p>
         </div>
@@ -156,16 +156,16 @@ export default async function DashboardPage() {
       {/* Primary KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <Card className="border-border/60 bg-gradient-to-br from-card to-card/50">
-          <CardHeader className="p-4 pb-2">
-            <CardDescription className="text-xs flex items-center justify-between">
+          <CardHeader className="p-4 sm:p-5 pb-2">
+            <CardDescription className="text-xs flex items-center justify-between gap-2">
               <span>Liquid Assets</span>
-              <Wallet className="h-4 w-4 text-sky-500" />
+              <Wallet className="h-4 w-4 text-sky-500 shrink-0" />
             </CardDescription>
             <CardTitle className="text-xl sm:text-2xl font-bold font-mono tracking-tight text-foreground">
               {formatCurrency(liveLiquidAccountSavings, baseCurrency)}
             </CardTitle>
           </CardHeader>
-          <CardContent className="p-4 pt-0">
+          <CardContent className="p-4 sm:p-5 pt-0">
             <div className="flex items-center text-[11px] text-emerald-600 dark:text-emerald-400 font-medium mt-1">
               <ArrowUpRight className="h-3.5 w-3.5 mr-0.5 shrink-0" />
               <span>Active Checking & Savings</span>
@@ -174,16 +174,16 @@ export default async function DashboardPage() {
         </Card>
 
         <Card className="border-border/60 bg-gradient-to-br from-card to-card/50">
-          <CardHeader className="p-4 pb-2">
-            <CardDescription className="text-xs flex items-center justify-between">
+          <CardHeader className="p-4 sm:p-5 pb-2">
+            <CardDescription className="text-xs flex items-center justify-between gap-2">
               <span>Ledger Inflow</span>
-              <ArrowUpRight className="h-4 w-4 text-emerald-500" />
+              <ArrowUpRight className="h-4 w-4 text-emerald-500 shrink-0" />
             </CardDescription>
             <CardTitle className="text-xl sm:text-2xl font-bold font-mono tracking-tight text-foreground">
               {formatCurrency(totalInflow, baseCurrency)}
             </CardTitle>
           </CardHeader>
-          <CardContent className="p-4 pt-0">
+          <CardContent className="p-4 sm:p-5 pt-0">
             <p className="text-[11px] text-muted-foreground mt-1">
               Posted Credits ({activeTransactions.filter((t) => parseFloat(t.amount) > 0).length} entries)
             </p>
@@ -191,16 +191,16 @@ export default async function DashboardPage() {
         </Card>
 
         <Card className="border-border/60 bg-gradient-to-br from-card to-card/50">
-          <CardHeader className="p-4 pb-2">
-            <CardDescription className="text-xs flex items-center justify-between">
+          <CardHeader className="p-4 sm:p-5 pb-2">
+            <CardDescription className="text-xs flex items-center justify-between gap-2">
               <span>Ledger Outflow</span>
-              <ArrowDownRight className="h-4 w-4 text-rose-500" />
+              <ArrowDownRight className="h-4 w-4 text-rose-500 shrink-0" />
             </CardDescription>
             <CardTitle className="text-xl sm:text-2xl font-bold font-mono tracking-tight text-foreground">
               {formatCurrency(totalOutflow, baseCurrency)}
             </CardTitle>
           </CardHeader>
-          <CardContent className="p-4 pt-0">
+          <CardContent className="p-4 sm:p-5 pt-0">
             <p className="text-[11px] text-muted-foreground mt-1">
               Budget Cap: {formatCurrency(totalBudgetLimit, baseCurrency)}
             </p>
@@ -208,19 +208,19 @@ export default async function DashboardPage() {
         </Card>
 
         <Card className="border-border/60 bg-gradient-to-br from-card to-card/50">
-          <CardHeader className="p-4 pb-2">
-            <CardDescription className="text-xs flex items-center justify-between">
+          <CardHeader className="p-4 sm:p-5 pb-2">
+            <CardDescription className="text-xs flex items-center justify-between gap-2">
               <span>Savings Rate</span>
-              <TrendingUp className="h-4 w-4 text-indigo-500" />
+              <TrendingUp className="h-4 w-4 text-indigo-500 shrink-0" />
             </CardDescription>
             <CardTitle className="text-xl sm:text-2xl font-bold font-mono tracking-tight text-foreground">
               {savingsRatePct.toFixed(1)}%
             </CardTitle>
           </CardHeader>
-          <CardContent className="p-4 pt-0">
+          <CardContent className="p-4 sm:p-5 pt-0">
             <Badge
               variant={savingsRatePct >= 20 ? "success" : "warning"}
-              className="text-[10px] px-1.5 py-0 mt-1"
+              className="text-[10px] px-2 py-0.5 mt-1"
             >
               Runway: {savingsRatePct >= 20 ? "Optimal" : "Watch"}
             </Badge>
@@ -318,13 +318,13 @@ export default async function DashboardPage() {
                 {/* Scheme / Key Metric Tiles */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                   {goal.useFhss ? (
-                    <div className="rounded-lg border bg-muted/30 p-3 space-y-1">
-                      <div className="flex items-center justify-between">
+                    <div className="rounded-lg border bg-muted/30 p-3.5 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-semibold flex items-center gap-1.5">
-                          <Shield className="h-3.5 w-3.5 text-sky-500" />
+                          <Shield className="h-3.5 w-3.5 text-sky-500 shrink-0" />
                           FHSS Super Withdrawable
                         </span>
-                        <span className="font-mono text-xs font-bold text-sky-500">
+                        <span className="font-mono text-xs font-bold text-sky-500 shrink-0">
                           {formatCurrency(fhss.estimatedTotalReleaseAmount, baseCurrency)}
                         </span>
                       </div>
@@ -334,13 +334,13 @@ export default async function DashboardPage() {
                       </p>
                     </div>
                   ) : (
-                    <div className="rounded-lg border bg-muted/30 p-3 space-y-1">
-                      <div className="flex items-center justify-between">
+                    <div className="rounded-lg border bg-muted/30 p-3.5 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-semibold flex items-center gap-1.5">
-                          <Home className="h-3.5 w-3.5 text-sky-500" />
+                          <Home className="h-3.5 w-3.5 text-sky-500 shrink-0" />
                           Target Deposit ({goal.depositPct}%)
                         </span>
-                        <span className="font-mono text-xs font-bold text-sky-500">
+                        <span className="font-mono text-xs font-bold text-sky-500 shrink-0">
                           {formatCurrency(goal.targetDepositAmount, baseCurrency)}
                         </span>
                       </div>
@@ -352,13 +352,13 @@ export default async function DashboardPage() {
                   )}
 
                   {goal.useDhoas && dhoas ? (
-                    <div className="rounded-lg border bg-muted/30 p-3 space-y-1">
-                      <div className="flex items-center justify-between">
+                    <div className="rounded-lg border bg-muted/30 p-3.5 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-semibold flex items-center gap-1.5">
-                          <Layers className="h-3.5 w-3.5 text-indigo-500" />
+                          <Layers className="h-3.5 w-3.5 text-indigo-500 shrink-0" />
                           DHOAS Defence Subsidy
                         </span>
-                        <Badge variant="outline" className="text-[10px] py-0 font-mono">
+                        <Badge variant="outline" className="text-[10px] px-2 py-0.5 font-mono shrink-0">
                           {dhoas.mode === "custom"
                             ? "Custom"
                             : dhoas.projectedTier.name.split(" (")[0]}{" "}
@@ -371,13 +371,13 @@ export default async function DashboardPage() {
                       </p>
                     </div>
                   ) : (
-                    <div className="rounded-lg border bg-muted/30 p-3 space-y-1">
-                      <div className="flex items-center justify-between">
+                    <div className="rounded-lg border bg-muted/30 p-3.5 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-semibold flex items-center gap-1.5">
-                          <TrendingUp className="h-3.5 w-3.5 text-indigo-500" />
+                          <TrendingUp className="h-3.5 w-3.5 text-indigo-500 shrink-0" />
                           Required Monthly Pace
                         </span>
-                        <span className="font-mono text-xs font-bold text-indigo-500">
+                        <span className="font-mono text-xs font-bold text-indigo-500 shrink-0">
                           {formatCurrency(goal.requiredMonthlySavingsRate, baseCurrency)}/mo
                         </span>
                       </div>
@@ -421,7 +421,7 @@ export default async function DashboardPage() {
                     {subCaps.length > 0 && (
                       <Badge
                         variant={hasSubCapAlert ? "warning" : "outline"}
-                        className="text-[9px] px-1 py-0 font-mono shrink-0"
+                        className="text-[10px] px-2 py-0.5 font-mono shrink-0"
                       >
                         +{subCaps.length}
                       </Badge>
@@ -490,7 +490,7 @@ export default async function DashboardPage() {
               return (
                 <div
                   key={tx.id}
-                  className={`p-4 flex items-center justify-between hover:bg-muted/30 transition-colors ${
+                  className={`p-4 flex items-center justify-between gap-3 hover:bg-muted/30 transition-colors ${
                     tx.status === "reversed" ? "opacity-60" : ""
                   }`}
                 >
@@ -516,12 +516,12 @@ export default async function DashboardPage() {
                       <div className="flex items-center gap-1.5">
                         <p className="font-semibold truncate">{tx.cleanDescription}</p>
                         {tx.isSplit && (
-                          <Badge variant="outline" className="text-[9px] px-1 py-0">
+                          <Badge variant="outline" className="text-[10px] px-2 py-0.5">
                             Split ({tx.ledgerEntries.length})
                           </Badge>
                         )}
                         {tx.isReversal && (
-                          <Badge variant="info" className="text-[9px] px-1 py-0">
+                          <Badge variant="info" className="text-[10px] px-2 py-0.5">
                             Reversal
                           </Badge>
                         )}

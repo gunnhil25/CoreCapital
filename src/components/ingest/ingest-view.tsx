@@ -209,11 +209,11 @@ export function IngestView({
   return (
     <div className="space-y-6">
       {/* Title */}
-      <div>
+      <div className="space-y-1">
         <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
           Statement Ingestion & Parsing Engine
         </h1>
-        <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+        <p className="text-xs sm:text-sm text-muted-foreground">
           Australian Bank CSV Parser • SHA-256 Deduplication Hashing • Rule-Based Classification
         </p>
       </div>
@@ -295,7 +295,7 @@ export function IngestView({
                 </label>
 
                 {file && (
-                  <div className="mt-4 p-2.5 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-between text-xs max-w-sm mx-auto">
+                  <div className="mt-4 p-3 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-between gap-3 text-xs max-w-sm mx-auto">
                     <span className="font-mono truncate">{file.name}</span>
                     <Badge variant="outline" className="font-mono text-[10px]">
                       {(file.size / 1024).toFixed(1)} KB
@@ -462,11 +462,11 @@ export function IngestView({
                       <code className="text-[11px] font-mono bg-muted px-1.5 py-0.5 rounded text-primary">
                         contains &ldquo;{s.matchValue}&rdquo;
                       </code>
-                      <Badge variant="outline" className="text-[10px] font-mono py-0">
+                      <Badge variant="outline" className="text-[10px] px-2 py-0.5 font-mono">
                         {s.occurrenceCount} {s.occurrenceCount === 1 ? "tx" : "txs"}
                       </Badge>
                       {s.isRecurring && (
-                        <Badge variant="info" className="text-[9px] font-mono py-0">
+                        <Badge variant="info" className="text-[10px] px-2 py-0.5 font-mono">
                           Recurring
                         </Badge>
                       )}
@@ -478,7 +478,7 @@ export function IngestView({
                             ? "secondary"
                             : "warning"
                         }
-                        className="text-[9px] font-mono py-0"
+                        className="text-[10px] px-2 py-0.5 font-mono"
                       >
                         {s.confidence === "high"
                           ? "High Confidence"
@@ -541,7 +541,7 @@ export function IngestView({
 
       {/* Import Batches History Table */}
       <Card className="border-border/60">
-        <CardHeader className="p-4 pb-2 border-b bg-muted/20">
+        <CardHeader className="p-4 pb-3 border-b bg-muted/20">
           <CardTitle className="text-sm font-semibold flex items-center gap-2">
             <History className="h-4 w-4 text-sky-500" />
             Statement Ingestion History
@@ -585,7 +585,7 @@ export function IngestView({
                     {batch.duplicateRows}
                   </TableCell>
                   <TableCell className="text-right">
-                    <Badge variant="success" className="text-[9px] px-1.5 py-0 font-mono">
+                    <Badge variant="success" className="text-[10px] px-2 py-0.5 font-mono">
                       {batch.status.toUpperCase()}
                     </Badge>
                   </TableCell>

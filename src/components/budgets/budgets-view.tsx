@@ -307,11 +307,11 @@ export function BudgetsView({
     <div className="space-y-6">
       {/* Title */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
+        <div className="space-y-1">
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
             Budgets & Anomaly Investigation
           </h1>
-          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+          <p className="text-xs sm:text-sm text-muted-foreground">
             Category spending thresholds • Outlier detection • Financial investigation table
           </p>
         </div>
@@ -398,7 +398,7 @@ export function BudgetsView({
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-xs text-muted-foreground">Overall Monthly Allocation</span>
-                    <Badge variant="outline" className="text-[10px] font-mono py-0">
+                    <Badge variant="outline" className="text-[10px] px-2 py-0.5 font-mono">
                       {periodScope === "current_period" ? "Current Period Window" : "All Ledger"}
                     </Badge>
                   </div>
@@ -471,7 +471,7 @@ export function BudgetsView({
 
                   return (
                     <Card key={b.id} className="border-border/60">
-                      <CardHeader className="p-4 pb-2">
+                      <CardHeader className="p-4 sm:p-5 pb-2.5">
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5 flex-wrap">
@@ -485,7 +485,7 @@ export function BudgetsView({
                                   : b.categoryName}
                               </span>
                               {isStandaloneSubCategory && (
-                                <Badge variant="secondary" className="text-[9px] py-0 font-mono">
+                                <Badge variant="secondary" className="text-[10px] px-2 py-0.5 font-mono">
                                   Sub-Category
                                 </Badge>
                               )}
@@ -495,7 +495,7 @@ export function BudgetsView({
                                 {b.period} • Alert ≥{b.alertThresholdPct}%
                               </span>
                               {hasSubCapAlert && (
-                                <Badge variant="warning" className="text-[9px] py-0 font-mono">
+                                <Badge variant="warning" className="text-[10px] px-2 py-0.5 font-mono">
                                   Sub-Cap Alert
                                 </Badge>
                               )}
@@ -510,7 +510,7 @@ export function BudgetsView({
                                   ? "warning"
                                   : "outline"
                               }
-                              className="text-[9px] uppercase font-mono py-0"
+                              className="text-[10px] uppercase font-mono px-2 py-0.5"
                             >
                               {b.status}
                             </Badge>
@@ -561,7 +561,7 @@ export function BudgetsView({
                         </CardTitle>
                       </CardHeader>
 
-                      <CardContent className="p-4 pt-1 space-y-2.5">
+                      <CardContent className="p-4 sm:p-5 pt-1 space-y-3">
                         <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
                           <div
                             className={`h-full rounded-full ${
@@ -605,7 +605,7 @@ export function BudgetsView({
                               {subCaps.map((sc) => (
                                 <div
                                   key={sc.id}
-                                  className="rounded-lg border bg-muted/25 p-2.5 space-y-1.5"
+                                  className="rounded-lg border bg-muted/25 p-3 space-y-2"
                                 >
                                   <div className="flex items-center justify-between gap-2">
                                     <div className="flex items-center gap-1.5 min-w-0">
@@ -630,7 +630,7 @@ export function BudgetsView({
                                             ? "warning"
                                             : "outline"
                                         }
-                                        className="text-[9px] uppercase font-mono py-0"
+                                        className="text-[10px] uppercase font-mono px-2 py-0.5"
                                       >
                                         {sc.status}
                                       </Badge>
@@ -701,7 +701,7 @@ export function BudgetsView({
             <CardContent className="p-4 space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="relative">
-                  <Search className="h-4 w-4 absolute left-3 top-2.5 text-muted-foreground" />
+                  <Search className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     placeholder="Search anomaly, merchant..."
                     value={anomalySearch}
@@ -741,7 +741,7 @@ export function BudgetsView({
 
           {/* Investigation Table */}
           <Card className="border-border/60 overflow-hidden">
-            <CardHeader className="p-4 pb-2 border-b bg-muted/20">
+            <CardHeader className="p-4 pb-3 border-b bg-muted/20">
               <CardTitle className="text-sm font-semibold">
                 Anomalous Spending Records
               </CardTitle>
@@ -788,7 +788,7 @@ export function BudgetsView({
                               ? "warning"
                               : "outline"
                           }
-                          className="text-[9px] uppercase font-mono py-0"
+                          className="text-[10px] uppercase font-mono px-2 py-0.5"
                         >
                           {anom.severity}
                         </Badge>
@@ -912,7 +912,7 @@ export function BudgetsView({
               </div>
 
               {exceedsParentWarning && activeParentBudget && (
-                <div className="p-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 text-[11px] text-amber-700 dark:text-amber-300">
+                <div className="p-3 rounded-lg border border-amber-500/30 bg-amber-500/10 text-[11px] text-amber-700 dark:text-amber-300">
                   Total sub-caps ({formatCurrency(projectedSubCapsTotal)}) will exceed the{" "}
                   <strong>{activeParentBudget.categoryName}</strong> parent cap (
                   {formatCurrency(activeParentBudget.allocatedAmount)}). You can still save this soft sub-cap.
