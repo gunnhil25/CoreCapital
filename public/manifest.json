@@ -1,7 +1,7 @@
 {
   "name": "CoreCapital",
   "short_name": "CoreCapital",
-  "description": "Self-hosted financial ledger, cash flow forecasting, Australian FHSS/DHOAS/DHA Rent Allowance modeling, and offline-first PWA sync.",
+  "description": "Self-hosted financial ledger, cash flow forecasting, Australian ATO Tax Return tracking, FHSS/DHOAS/DHA Rent Allowance modeling, and offline-first PWA sync.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -13,7 +13,13 @@
       "src": "/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
     }
   ],
   "shortcuts": [

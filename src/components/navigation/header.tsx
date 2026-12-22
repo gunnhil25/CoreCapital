@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import {
   Plus,
@@ -16,18 +16,27 @@ import {
   WifiOff,
   RefreshCw,
   Download,
+  Menu,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { useOfflineSync } from "@/components/pwa/offline-sync-provider";
+import { navItems } from "@/components/navigation/sidebar";
 import { logoutAction, SafeUser } from "@/actions/auth";
 import { cn } from "@/lib/utils";
 
 export function Header({ user }: { user: SafeUser }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [isPending, startTransition] = useTransition();
   const [now, setNow] = useState<Date | null>(null);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [pathname]);
   const {
     isOnline,
     outbox,
@@ -75,6 +84,16 @@ export function Header({ user }: { user: SafeUser }) {
     <header className="h-16 border-b bg-card/75 backdrop-blur-xl px-4 sm:px-6 flex items-center justify-between sticky top-0 z-40">
       {/* Mobile Branding / Desktop Breadcrumb */}
       <div className="flex items-center gap-3">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          onClick={() => setMobileMenuOpen(true)}
+          aria-label="Open navigation menu"
+          className="lg:hidden h-8 w-8 text-muted-foreground hover:text-foreground"
+        >
+          <Menu className="h-5 w-5" />
+        </Button>
         <div className="lg:hidden flex items-center gap-2">
           <div className="h-8 w-8 rounded-lg bg-gradient-to-tr from-[#6d5dfc] to-[#27c6a5] flex items-center justify-center text-white shadow-sm shadow-[#6d5dfc]/20">
             <Sparkles className="h-4 w-4" />
@@ -201,6 +220,75 @@ export function Header({ user }: { user: SafeUser }) {
           <LogOut className="h-4 w-4" />
         </Button>
       </div>
+
+      {/* Mobile Navigation Drawer */}
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 z-50 lg:hidden bg-black/60 backdrop-blur-sm flex cc-animate-overlay"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setMobileMenuOpen(false);
+          }}
+        >
+          <div className="w-72 max-w-[85vw] h-full bg-card border-r shadow-2xl flex flex-col">
+            <div className="h-16 px-4 border-b flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-2">
+                <div className="h-8 w-8 rounded-lg bg-gradient-to-tr from-[#6d5dfc] to-[#27c6a5] flex items-center justify-center text-white">
+                  <Sparkles className="h-4 w-4" />
+                </div>
+                <span className="font-bold text-base bg-gradient-to-r from-[#6d5dfc] to-[#27c6a5] bg-clip-text text-transparent">
+                  CoreCapital
+                </span>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => setMobileMenuOpen(false)}
+                aria-label="Close navigation menu"
+                className="h-8 w-8"
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
+              {navItems.map((section) => (
+                <div key={section.title} className="space-y-1">
+                  <h4 className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground/70 px-3">
+                    {section.title}
+                  </h4>
+                  <div className="space-y-0.5">
+                    {section.items.map((item) => {
+                      const isActive = pathname === item.href;
+                      const Icon = item.icon;
+                      return (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          onClick={() => setMobileMenuOpen(false)}
+                          className={cn(
+                            "flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors",
+                            isActive
+                              ? "bg-primary/10 text-primary border border-primary/20 font-semibold"
+                              : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
+                          )}
+                        >
+                          <Icon className="h-4 w-4 shrink-0" />
+                          <span>{item.name}</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="p-4 border-t bg-muted/20 shrink-0">
+              <ThemeToggle variant="sidebar" />
+            </div>
+          </div>
+        </div>
+      )}
     </header>
   );
 }

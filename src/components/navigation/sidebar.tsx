@@ -24,7 +24,7 @@ import { Badge } from "@/components/ui/badge";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import type { SafeUser } from "@/actions/auth";
 
-const navItems = [
+export const navItems = [
   {
     title: "Overview",
     items: [

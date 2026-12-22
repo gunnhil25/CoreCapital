@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "CoreCapital | Personal Budget & Financial Analytics Engine",
   description:
-    "Self-hosted, immutable financial ledger, cash flow forecasting, Australian FHSS, DHOAS & DHA Rent Allowance modeling, offline PWA sync, and cloud backups.",
+    "Self-hosted, immutable financial ledger, cash flow forecasting, Australian ATO Tax Return tracking, FHSS, DHOAS & DHA Rent Allowance modeling, offline PWA sync, and cloud backups.",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
@@ -31,8 +31,6 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
   viewportFit: "cover",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#f4f6fb" },

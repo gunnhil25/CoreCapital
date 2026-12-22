@@ -120,7 +120,7 @@ export function SetupView() {
                   id="setup-currency"
                   value={baseCurrency}
                   onChange={(e) => setBaseCurrency(e.target.value)}
-                  className="w-full h-9 rounded-lg border border-input bg-background px-3 text-xs font-mono"
+                  className="w-full h-9 rounded-lg border border-input bg-background text-foreground px-3 text-xs font-mono"
                 >
                   <option value="AUD">AUD ($)</option>
                   <option value="USD">USD ($)</option>

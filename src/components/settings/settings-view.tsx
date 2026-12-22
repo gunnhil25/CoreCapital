@@ -552,7 +552,7 @@ export function SettingsView({
                     <select
                       value={myCurrency}
                       onChange={(e) => setMyCurrency(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-input bg-background px-3 text-xs font-mono"
+                      className="w-full h-9 rounded-lg border border-input bg-background text-foreground px-3 text-xs font-mono"
                     >
                       <option value="AUD">AUD ($)</option>
                       <option value="USD">USD ($)</option>
@@ -1063,7 +1063,7 @@ export function SettingsView({
                     aria-label="JSON restore mode"
                     value={jsonImportMode}
                     onChange={(e) => setJsonImportMode(e.target.value as "replace" | "merge")}
-                    className="h-8 rounded-lg border border-input bg-background px-2.5 text-xs"
+                    className="h-8 rounded-lg border border-input bg-background text-foreground px-2.5 text-xs"
                   >
                     <option value="replace">Replace Workspace</option>
                     <option value="merge">Merge Into Workspace</option>
@@ -1299,7 +1299,7 @@ export function SettingsView({
                   <select
                     value={newUserRole}
                     onChange={(e) => setNewUserRole(e.target.value as "user" | "admin")}
-                    className="w-full h-9 rounded-lg border border-input bg-background px-3 text-xs"
+                    className="w-full h-9 rounded-lg border border-input bg-background text-foreground px-3 text-xs"
                   >
                     <option value="user">Standard User</option>
                     <option value="admin">Administrator</option>
@@ -1311,7 +1311,7 @@ export function SettingsView({
                   <select
                     value={newUserSeedMode}
                     onChange={(e) => setNewUserSeedMode(e.target.value as "clean" | "demo")}
-                    className="w-full h-9 rounded-lg border border-input bg-background px-3 text-xs"
+                    className="w-full h-9 rounded-lg border border-input bg-background text-foreground px-3 text-xs"
                   >
                     <option value="clean">Clean Slate</option>
                     <option value="demo">Demo Data</option>
@@ -1377,7 +1377,7 @@ export function SettingsView({
                   <select
                     value={editRole}
                     onChange={(e) => setEditRole(e.target.value as "user" | "admin")}
-                    className="w-full h-9 rounded-lg border border-input bg-background px-3 text-xs"
+                    className="w-full h-9 rounded-lg border border-input bg-background text-foreground px-3 text-xs"
                   >
                     <option value="user">Standard User</option>
                     <option value="admin">Administrator</option>
@@ -1389,7 +1389,7 @@ export function SettingsView({
                   <select
                     value={editIsActive ? "active" : "disabled"}
                     onChange={(e) => setEditIsActive(e.target.value === "active")}
-                    className="w-full h-9 rounded-lg border border-input bg-background px-3 text-xs"
+                    className="w-full h-9 rounded-lg border border-input bg-background text-foreground px-3 text-xs"
                   >
                     <option value="active">Active</option>
                     <option value="disabled">Disabled</option>
@@ -1478,7 +1478,7 @@ export function SettingsView({
               <select
                 value={adminResetMode}
                 onChange={(e) => setAdminResetMode(e.target.value as "clean" | "demo")}
-                className="w-full h-9 rounded-lg border border-input bg-background px-3 text-xs"
+                className="w-full h-9 rounded-lg border border-input bg-background text-foreground px-3 text-xs"
               >
                 <option value="clean">Clean Slate ($0.00 Checking + Default Categories)</option>
                 <option value="demo">Demo Dataset (Sample Accounts & Transactions)</option>
