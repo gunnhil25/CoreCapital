@@ -1,6 +1,6 @@
 # 🌌 CoreCapital — Personal Budget & Financial Analytics Engine
 
-> Production-grade personal budget and financial analytics web application (**CoreCapital**) featuring an **Immutable Ledger System**, automated Australian bank statement ingestion, **First Home Super Saver (FHSS)** tracking, **Defence Home Ownership Assistance Scheme (DHOAS)** subsidy tier progression, and **Subscription Creep Monitoring**.
+> Production-grade personal budget and financial analytics web application (**CoreCapital**) featuring an **Immutable Ledger System**, automated Australian bank statement ingestion with smart rule suggestions, **ATO Tax Return Tracking** (FY 2024-25+), **First Home Super Saver (FHSS)** tracking, **Defence Home Ownership Assistance Scheme (DHOAS)** subsidy tier progression, **DHA Rent Allowance** calculator, and **Subscription Creep Monitoring**.
 
 Built with **Next.js 15 (Node.js 22 standalone)**, **PostgreSQL 16**, and **Drizzle ORM**, fully containerized with **Docker** and automatically built & published to GitHub Container Registry (`ghcr.io/gunnhil25/corecapital:latest`) via GitHub Actions.
 
@@ -115,10 +115,30 @@ cloudflared tunnel run corecapital --url http://localhost:3000
 
 ## ⚙️ CI/CD Pipeline (GitHub Actions)
 
-Every push to `main`, `master`, `dev`, or a `v*.*.*` tag (as well as manual `workflow_dispatch`) triggers [`.github/workflows/docker-publish.yml`](.github/workflows/docker-publish.yml):
-1. Installs dependencies (`npm ci` on Node.js 22) and runs TypeScript type checking (`npx tsc --noEmit`) and automated tests (`npm test`).
-2. Builds the multi-stage standalone image from `Dockerfile` with GitHub Actions layer caching.
-3. Pushes the image to GHCR (`ghcr.io/gunnhil25/corecapital`) with branch, `sha-`, and semver tags, plus `:latest` on the default branch (`main`).
+Every push to `main`, `master`, `dev`, or a `v*.*.*` tag (as well as pull requests to those branches and manual `workflow_dispatch`) triggers [`.github/workflows/docker-publish.yml`](.github/workflows/docker-publish.yml):
+1. **`test`**: Installs dependencies (`npm ci` on Node.js 22) and runs TypeScript type checking (`npm run typecheck`) and automated unit/integration tests (`npm test`).
+2. **`ui-e2e`**: Builds the production Next.js standalone bundle (`npm run build`) and runs the Playwright headless Chromium UI E2E suite (`npm run test:e2e`) against the standalone server in in-memory mode.
+3. **`build-and-push`** (skipped on pull requests): Builds the multi-stage standalone image from `Dockerfile` with GitHub Actions layer caching and pushes it to GHCR (`ghcr.io/gunnhil25/corecapital`) with branch, `sha-`, and semver tags, plus `:latest` on the default branch (`main`).
+
+---
+
+## 💻 Local Development & Testing
+
+```bash
+# 1. Install dependencies
+npm ci
+
+# 2. Run in local in-memory mode (no PostgreSQL required)
+CORECAPITAL_USE_IN_MEMORY=true npm run dev
+
+# 3. Type check & run unit/integration tests
+npm run typecheck
+npm test
+
+# 4. Build standalone bundle & run Playwright E2E suite
+npm run build
+npm run test:e2e
+```
 
 ---
 
@@ -126,7 +146,8 @@ Every push to `main`, `master`, `dev`, or a `v*.*.*` tag (as well as manual `wor
 
 * **Framework**: Next.js 15 (App Router, Node.js 22 runtime, `output: "standalone"`)
 * **Language**: TypeScript 5 (Strict Mode enabled)
-* **Database**: PostgreSQL 16 (Alpine in Docker Compose, persistent volume `corecapital_pgdata`)
+* **Database**: PostgreSQL 16 (Alpine in Docker Compose)
+* **Persistent Volumes**: `corecapital_pgdata` (`/var/lib/postgresql/data`) and `corecapital_backups` (`/app/data/backups`)
 * **ORM**: Drizzle ORM (automatic startup migration from `src/db/migrations`)
 * **Styling**: Tailwind CSS + shadcn/ui design tokens
 * **Icons**: Lucide React
@@ -143,10 +164,15 @@ Financial data is audit-grade. Hard SQL `DELETE` operations on transactions and 
 * **Split Transactions**: A single transaction can be split across multiple categories (e.g. $150 supermarket receipt into $100 Groceries and $50 Household Supplies), verified to the exact cent (`numeric(12, 2)`).
 * **SHA-256 Deduplication**: Every imported bank record computes a hash over `accountId + date + amount + rawDescription` to block duplicate imports.
 
-### 2. Secure Server Actions
+### 2. Secure Server Actions & Brute-Force Protection
 All database mutations occur exclusively via Next.js Server Actions (`"use server"`). No database connection strings or raw SQL queries leak to the client.
+* **Login Rate Limiting**: `src/lib/rate-limit.ts` applies per-`(IP, email)` and per-`IP` sliding-window throttling to `loginAction` (configurable via `LOGIN_RATE_LIMIT_*` env vars) with dummy-hash timing protection.
 
-### 3. Mobile-First Responsiveness
+### 3. Modular Repository Layer & Scalability
+* **Domain Store Modules (`src/lib/store/`)**: Data access is split into focused, acyclic repositories (`types`, `db-lifecycle`, `memory`, `users-repo`, `accounts-categories-repo`, `ledger-repo`, `rules-repo`, `budgets-planning-repo`, `tax-repo`, `backups-sync-repo`) re-exported from the thin `src/lib/store.ts` barrel.
+* **Keyset Cursor Pagination & SQL Budget Aggregation**: `/transactions` supports composite `(date, created_at, id)` cursor pagination with SQL `WHERE` pushdown (`0005_scalability_indexes`), while budgets aggregate net debits directly in PostgreSQL via `SUM ... GROUP BY` with optional current-period (`weekly` / `monthly` / `yearly`) windowing.
+
+### 4. Mobile-First Responsiveness
 Dual-navigation architecture:
 * Pinned desktop sidebar with live host/ledger telemetry.
 * Fixed mobile bottom bar with quick touch action button for mobile receipt capture and instant transaction logging.
@@ -155,9 +181,10 @@ Dual-navigation architecture:
 
 ## 📦 Core Feature Modules
 
-### 1. Statement Ingestion & Classification
+### 1. Statement Ingestion, Hierarchy & Classification
 * **CSV Parsing Engine**: Supports Commonwealth Bank (CBA), Macquarie Bank, ANZ, NAB, and generic CSV statements.
-* **Auto-Classification Rules**: Priority-ordered matching engine (`contains`, `exact`, `ilike`, `starts_with`, `regex`) to tag transactions automatically.
+* **Auto-Classification Rules & Smart Suggestions**: Priority-ordered matching engine (`contains`, `exact`, `ilike`, `starts_with`, `regex`) with **Smart Rule Suggestions** (100+ Australian merchant signatures, user history inference, and recurring cadence detection) plus **Learn-on-Edit** one-click rule creation when manually categorizing transactions.
+* **2-Level Sub-Category Hierarchy & Nested Budget Sub-Caps**: Manage parent and child categories with drag-and-drop reordering, same-type category merge/retirement, parent-to-child donut chart drilldown, and nested soft budget sub-caps without double-counting totals.
 * **Open Banking & OCR Stubs**:
   * `/api/webhooks/open-banking`: HMAC-verified CDR webhook hook for Basiq/Frollo.
   * `/api/receipts/ocr`: Mobile receipt image parser extracting merchant, date, total, and suggested line-item splits.
@@ -177,7 +204,12 @@ Dual-navigation architecture:
 * **Cloud Sync Connectors**: Direct server-to-cloud backup push to **Dropbox**, **Google Drive**, and **WebDAV / Nextcloud / Other Cloud**, plus native **Share Sheet / Save to iCloud Drive** export from iOS/macOS/Android devices.
 * **Server Snapshots & Multi-Format Exports**: On-server JSON snapshots stored in `/app/data/backups` (with Restore/Download/Delete), full `corecapital-v1` JSON workspace backup & restore (Replace or Merge), CSV exports (`transactions`, `ledger`, `accounts`, `budgets`, `subscriptions`, `cashflow`), and printable HTML/PDF or Markdown financial reports.
 
-### 5. Dashboards & Investigation
+### 5. Australian ATO Tax Return Tracker (`/tax`)
+* **Stage 3 Resident Tax Engine (FY 2024-25+)**: Live tax estimator with gross income override, PAYG withheld, franking credits, FITO offset, and full or partial-year (0–365 days) Medicare Levy exemptions.
+* **Deductions (`D1`–`D12`) & Calculators**: Tag ledger expenses directly with work-use % apportionment, **Home Office calculator** (`$0.70/hr` FY24-25+ fixed rate & actual cost), **Uniform/Protective Laundry calculator** (`$1.00` / `$0.50` per load with `$150` ATO written-records alert), and **FHSS `D12` personal super linkage**.
+* **Asset Depreciation & Tax-Pack Exports**: Multi-year capital equipment schedules (`> $300`) supporting Diminishing Value and Prime Cost methods, plus grouped ATO CSV exports and printable myTax HTML summary packs.
+
+### 6. Dashboards & Investigation
 * **Cockpit Dashboard**: High-level financial KPIs, monthly inflow vs outflow charts, category spending donut distribution, and budget pacing gauges.
 * **Investigation View**: Interactive data table with sorting, severity filters, and anomaly flags for budget overshoots and unclassified transactions.
 
