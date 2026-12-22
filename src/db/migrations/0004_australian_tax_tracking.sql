@@ -1,5 +1,5 @@
-ALTER TABLE "transactions" ADD COLUMN IF NOT EXISTS "tax_deduction_category" varchar(10);
-ALTER TABLE "transactions" ADD COLUMN IF NOT EXISTS "work_use_percent" numeric(5, 2) DEFAULT '100.00' NOT NULL;
+ALTER TABLE "transactions" ADD COLUMN IF NOT EXISTS "tax_deduction_category" varchar(10);--> statement-breakpoint
+ALTER TABLE "transactions" ADD COLUMN IF NOT EXISTS "work_use_percent" numeric(5, 2) DEFAULT '100.00' NOT NULL;--> statement-breakpoint
 
 CREATE TABLE IF NOT EXISTS "tax_profiles" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS "tax_profiles" (
 	"notes" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
+);--> statement-breakpoint
 
 CREATE TABLE IF NOT EXISTS "tax_assets" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
@@ -37,21 +37,21 @@ CREATE TABLE IF NOT EXISTS "tax_assets" (
 	"notes" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
-);
+);--> statement-breakpoint
 
 DO $$ BEGIN
  ALTER TABLE "tax_profiles" ADD CONSTRAINT "tax_profiles_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;
 EXCEPTION
  WHEN duplicate_object THEN null;
-END $$;
+END $$;--> statement-breakpoint
 
 DO $$ BEGIN
  ALTER TABLE "tax_assets" ADD CONSTRAINT "tax_assets_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;
 EXCEPTION
  WHEN duplicate_object THEN null;
-END $$;
+END $$;--> statement-breakpoint
 
-CREATE UNIQUE INDEX IF NOT EXISTS "tax_profiles_user_fy_idx" ON "tax_profiles" USING btree ("user_id","financial_year");
-CREATE INDEX IF NOT EXISTS "tax_profiles_user_idx" ON "tax_profiles" USING btree ("user_id");
-CREATE INDEX IF NOT EXISTS "tax_assets_user_idx" ON "tax_assets" USING btree ("user_id");
+CREATE UNIQUE INDEX IF NOT EXISTS "tax_profiles_user_fy_idx" ON "tax_profiles" USING btree ("user_id","financial_year");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "tax_profiles_user_idx" ON "tax_profiles" USING btree ("user_id");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "tax_assets_user_idx" ON "tax_assets" USING btree ("user_id");--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "tax_assets_fy_idx" ON "tax_assets" USING btree ("financial_year");

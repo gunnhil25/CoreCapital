@@ -195,6 +195,12 @@ export const transactions = pgTable(
     index("transactions_dedup_idx").on(table.deduplicationHash),
     index("transactions_reverses_idx").on(table.reversesTransactionId),
     index("transactions_status_idx").on(table.status),
+    index("transactions_user_date_created_idx").on(
+      table.userId,
+      table.date,
+      table.createdAt,
+      table.id
+    ),
   ]
 );
 
@@ -225,6 +231,12 @@ export const ledgerEntries = pgTable(
     index("ledger_account_idx").on(table.accountId),
     index("ledger_category_idx").on(table.categoryId),
     index("ledger_reversed_entry_idx").on(table.reversedEntryId),
+    index("ledger_tx_cat_entry_idx").on(
+      table.transactionId,
+      table.categoryId,
+      table.entryType,
+      table.isReversal
+    ),
   ]
 );
 
