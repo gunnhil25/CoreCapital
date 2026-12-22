@@ -35,6 +35,7 @@ function revalidateManagedPaths() {
   revalidatePath("/subscriptions");
   revalidatePath("/cash-flow");
   revalidatePath("/property-goals");
+  revalidatePath("/tax");
   revalidatePath("/");
 }
 

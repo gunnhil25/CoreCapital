@@ -412,14 +412,34 @@ export async function addFhssContributionAction(input: {
   contributionType: "concessional" | "non_concessional";
   fundName: string;
   bpayRef?: string;
-}) {
-  const newRecord = await store.addFhssContribution(input);
+}): Promise<{
+  success: boolean;
+  contribution?: FhssContributionRecord;
+  data?: PropertyGoalModelResponse;
+  error?: string;
+}> {
+  try {
+    if (!Number.isFinite(input.amount) || input.amount <= 0) {
+      return { success: false, error: "Contribution amount must be greater than zero." };
+    }
+    if (!/^\d{4}-\d{2}$/.test(input.financialYear)) {
+      return { success: false, error: "Invalid financial year format (expected YYYY-YY)." };
+    }
 
-  revalidatePath("/property-goals");
-  revalidatePath("/");
+    const newRecord = await store.addFhssContribution(input);
 
-  const data = await getPropertyGoalModelAction();
-  return { success: true, contribution: newRecord, data };
+    revalidatePath("/property-goals");
+    revalidatePath("/tax");
+    revalidatePath("/");
+
+    const data = await getPropertyGoalModelAction();
+    return { success: true, contribution: newRecord, data };
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Failed to add FHSS contribution.",
+    };
+  }
 }
 
 export async function deleteFhssContributionAction(id: string): Promise<{
@@ -430,6 +450,7 @@ export async function deleteFhssContributionAction(id: string): Promise<{
   try {
     await store.deleteFhssContribution(id);
     revalidatePath("/property-goals");
+    revalidatePath("/tax");
     revalidatePath("/");
 
     const data = await getPropertyGoalModelAction();

@@ -26,6 +26,7 @@ function revalidateWorkspacePaths() {
   revalidatePath("/cash-flow");
   revalidatePath("/property-goals");
   revalidatePath("/ra-calculator");
+  revalidatePath("/tax");
   revalidatePath("/rules");
   revalidatePath("/settings");
 }

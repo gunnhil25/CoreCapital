@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import type { OfflineSyncMutation } from "@/lib/backup-engine";
 import { store } from "@/lib/store";
@@ -17,6 +18,14 @@ export async function POST(request: Request) {
     }
 
     const result = await store.applySyncMutations(body.mutations, userId);
+    if (result.syncedIds.length > 0) {
+      revalidatePath("/");
+      revalidatePath("/transactions");
+      revalidatePath("/budgets");
+      revalidatePath("/accounts");
+      revalidatePath("/property-goals");
+      revalidatePath("/tax");
+    }
     return NextResponse.json({ ok: true, ...result }, { status: 200 });
   } catch (err) {
     return NextResponse.json(

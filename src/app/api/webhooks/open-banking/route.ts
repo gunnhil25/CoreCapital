@@ -141,7 +141,7 @@ export async function POST(request: NextRequest) {
             date,
             postedDate: date,
             amount: amountNum.toFixed(2),
-            currency: "AUD",
+            currency: targetAccount.currency || "AUD",
             merchant: effectiveMerchant,
             cleanDescription: clean || rawDescription,
             rawDescription,

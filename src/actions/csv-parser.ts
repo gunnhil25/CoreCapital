@@ -96,7 +96,7 @@ export async function importBankStatementCsvAction(formData: FormData): Promise<
         date: row.date,
         postedDate: row.date,
         amount: row.amount.toFixed(2),
-        currency: "AUD",
+        currency: account.currency || "AUD",
         merchant: row.merchant,
         cleanDescription: row.cleanDescription,
         rawDescription: row.rawDescription,
@@ -148,6 +148,7 @@ export async function importBankStatementCsvAction(formData: FormData): Promise<
     revalidatePath("/budgets");
     revalidatePath("/rules");
     revalidatePath("/accounts");
+    revalidatePath("/tax");
     revalidatePath("/");
 
     const [updatedTransactions, updatedRules] = await Promise.all([
