@@ -98,11 +98,11 @@ export function SubscriptionsView({
     <div className="space-y-6">
       {/* Page Title */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
+        <div className="space-y-1">
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
             Subscription Creep Monitor
           </h1>
-          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+          <p className="text-xs sm:text-sm text-muted-foreground">
             Recurring expense isolation • True annualized cost calculation • Micro-charge creep detection
           </p>
         </div>
@@ -115,7 +115,7 @@ export function SubscriptionsView({
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Card className="border-border/60">
-          <CardHeader className="p-4 pb-2">
+          <CardHeader className="p-4 sm:p-5 pb-2">
             <CardDescription className="text-xs flex items-center justify-between">
               <span>Total Annualized Burn</span>
               <DollarSign className="h-4 w-4 text-rose-500" />
@@ -124,7 +124,7 @@ export function SubscriptionsView({
               {fmt(totalAnnualCost)}
             </CardTitle>
           </CardHeader>
-          <CardContent className="p-4 pt-0">
+          <CardContent className="p-4 sm:p-5 pt-0">
             <p className="text-[11px] text-muted-foreground">
               Committed cash flow over 12 months
             </p>
@@ -132,7 +132,7 @@ export function SubscriptionsView({
         </Card>
 
         <Card className="border-border/60">
-          <CardHeader className="p-4 pb-2">
+          <CardHeader className="p-4 sm:p-5 pb-2">
             <CardDescription className="text-xs flex items-center justify-between">
               <span>Monthly Run Rate</span>
               <Calendar className="h-4 w-4 text-sky-500" />
@@ -141,7 +141,7 @@ export function SubscriptionsView({
               {fmt(monthlyEquivalentBurn)}
             </CardTitle>
           </CardHeader>
-          <CardContent className="p-4 pt-0">
+          <CardContent className="p-4 sm:p-5 pt-0">
             <p className="text-[11px] text-muted-foreground">
               Across {activeSubs.length} active recurring services
             </p>
@@ -149,7 +149,7 @@ export function SubscriptionsView({
         </Card>
 
         <Card className="border-border/60">
-          <CardHeader className="p-4 pb-2">
+          <CardHeader className="p-4 sm:p-5 pb-2">
             <CardDescription className="text-xs flex items-center justify-between">
               <span>Creep Alert Items</span>
               <Flame className="h-4 w-4 text-amber-500" />
@@ -158,7 +158,7 @@ export function SubscriptionsView({
               {creepAlerts.length} Services
             </CardTitle>
           </CardHeader>
-          <CardContent className="p-4 pt-0">
+          <CardContent className="p-4 sm:p-5 pt-0">
             <p className="text-[11px] text-muted-foreground">
               Annualized impact exceeding $400/yr
             </p>
@@ -187,7 +187,7 @@ export function SubscriptionsView({
 
       {/* Subscriptions Table */}
       <Card className="border-border/60 overflow-hidden">
-        <CardHeader className="p-4 pb-2 border-b bg-muted/20 flex flex-row items-center justify-between">
+        <CardHeader className="p-4 pb-3 border-b bg-muted/20 flex flex-row items-center justify-between gap-3">
           <div>
             <CardTitle className="text-sm font-semibold flex items-center gap-2">
               <Repeat className="h-4 w-4 text-sky-500" />
@@ -226,7 +226,7 @@ export function SubscriptionsView({
                       <div className="font-semibold text-xs sm:text-sm flex items-center gap-1.5">
                         <span>{sub.name}</span>
                         {isCreepCandidate && sub.isActive && (
-                          <Badge variant="warning" className="text-[9px] px-1 py-0">
+                          <Badge variant="warning" className="text-[10px] px-2 py-0.5">
                             Creep Risk
                           </Badge>
                         )}

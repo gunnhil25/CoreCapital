@@ -160,11 +160,11 @@ export function CashFlowView({ initialData }: CashFlowViewProps) {
     <div className="space-y-6">
       {/* Header and Controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
+        <div className="space-y-1">
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
             Cash Flow Forecasting
           </h1>
-          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+          <p className="text-xs sm:text-sm text-muted-foreground">
             Forward-looking liquidity curve from your configured scheduled income, expenses, and active subscriptions
           </p>
         </div>
@@ -204,13 +204,13 @@ export function CashFlowView({ initialData }: CashFlowViewProps) {
       {/* KPI Overview Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <Card className="border-border/60">
-          <CardHeader className="p-4 pb-2">
+          <CardHeader className="p-4 sm:p-5 pb-2">
             <CardDescription className="text-xs">Current Liquid Capital</CardDescription>
             <CardTitle className="text-xl sm:text-2xl font-bold font-mono">
               {fmt(activeData.startingBalance)}
             </CardTitle>
           </CardHeader>
-          <CardContent className="p-4 pt-0">
+          <CardContent className="p-4 sm:p-5 pt-0">
             <span className="text-[11px] text-muted-foreground">
               Active Checking, Savings & Offset
             </span>
@@ -218,7 +218,7 @@ export function CashFlowView({ initialData }: CashFlowViewProps) {
         </Card>
 
         <Card className="border-border/60">
-          <CardHeader className="p-4 pb-2">
+          <CardHeader className="p-4 sm:p-5 pb-2">
             <CardDescription className="text-xs">
               Projected End Balance ({horizon}d)
             </CardDescription>
@@ -234,7 +234,7 @@ export function CashFlowView({ initialData }: CashFlowViewProps) {
               {fmt(activeData.endingBalance)}
             </CardTitle>
           </CardHeader>
-          <CardContent className="p-4 pt-0">
+          <CardContent className="p-4 sm:p-5 pt-0">
             <div
               className={`flex items-center text-[11px] font-medium ${
                 netChangePositive
@@ -262,7 +262,7 @@ export function CashFlowView({ initialData }: CashFlowViewProps) {
         </Card>
 
         <Card className="border-border/60">
-          <CardHeader className="p-4 pb-2">
+          <CardHeader className="p-4 sm:p-5 pb-2">
             <CardDescription className="text-xs">Lowest Projected Point</CardDescription>
             <CardTitle
               className={`text-xl sm:text-2xl font-bold font-mono ${
@@ -272,7 +272,7 @@ export function CashFlowView({ initialData }: CashFlowViewProps) {
               {fmt(activeData.lowestBalance)}
             </CardTitle>
           </CardHeader>
-          <CardContent className="p-4 pt-0">
+          <CardContent className="p-4 sm:p-5 pt-0">
             {activeData.lowestBalance < 0 ? (
               <Badge variant="destructive" className="text-[10px] px-1.5 py-0 mt-0.5">
                 Overdraft Risk
@@ -290,7 +290,7 @@ export function CashFlowView({ initialData }: CashFlowViewProps) {
         </Card>
 
         <Card className="border-border/60">
-          <CardHeader className="p-4 pb-2">
+          <CardHeader className="p-4 sm:p-5 pb-2">
             <CardDescription className="text-xs">
               Scheduled Income ({horizon}d)
             </CardDescription>
@@ -299,7 +299,7 @@ export function CashFlowView({ initialData }: CashFlowViewProps) {
               {activeData.scheduledIncomeCount === 1 ? "Event" : "Events"}
             </CardTitle>
           </CardHeader>
-          <CardContent className="p-4 pt-0">
+          <CardContent className="p-4 sm:p-5 pt-0">
             <span className="text-[11px] text-muted-foreground font-mono">
               {fmt(activeData.scheduledIncomeTotal)} projected inflow
             </span>
@@ -428,7 +428,7 @@ export function CashFlowView({ initialData }: CashFlowViewProps) {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Configured Scheduled Items */}
         <Card className="border-border/60">
-          <CardHeader className="p-4 pb-2 border-b bg-muted/20 flex flex-row items-center justify-between">
+          <CardHeader className="p-4 pb-3 border-b bg-muted/20 flex flex-row items-center justify-between gap-3">
             <div>
               <CardTitle className="text-sm font-semibold flex items-center gap-2">
                 <Calendar className="h-4 w-4 text-sky-500" />
@@ -492,11 +492,11 @@ export function CashFlowView({ initialData }: CashFlowViewProps) {
                           <span className="font-semibold text-foreground truncate">
                             {item.name}
                           </span>
-                          <Badge variant="outline" className="text-[9px] py-0">
+                          <Badge variant="outline" className="text-[10px] px-2 py-0.5">
                             {FREQUENCY_LABELS[item.frequency]}
                           </Badge>
                           {!item.isActive && (
-                            <Badge variant="secondary" className="text-[9px] py-0">
+                            <Badge variant="secondary" className="text-[10px] px-2 py-0.5">
                               Paused
                             </Badge>
                           )}
@@ -557,7 +557,7 @@ export function CashFlowView({ initialData }: CashFlowViewProps) {
 
         {/* Major Scheduled Inflows and Outflows */}
         <Card className="border-border/60">
-          <CardHeader className="p-4 pb-2 border-b bg-muted/20">
+          <CardHeader className="p-4 pb-3 border-b bg-muted/20">
             <CardTitle className="text-sm font-semibold flex items-center gap-2">
               <Clock className="h-4 w-4 text-sky-500" />
               Scheduled Cash Flow Events ({horizon}d)
@@ -646,7 +646,7 @@ export function CashFlowView({ initialData }: CashFlowViewProps) {
 
             <form onSubmit={handleCreateItem} className="space-y-4">
               {formError && (
-                <div className="p-2.5 rounded-lg border bg-destructive/10 border-destructive/30 text-destructive text-xs flex items-center gap-2">
+                <div className="p-3 rounded-lg border bg-destructive/10 border-destructive/30 text-destructive text-xs flex items-center gap-2">
                   <AlertCircle className="h-4 w-4 shrink-0" />
                   <span>{formError}</span>
                 </div>

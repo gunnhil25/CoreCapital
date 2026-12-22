@@ -459,11 +459,11 @@ export function SettingsView({
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <div>
+        <div className="space-y-1">
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
             Settings &amp; User Management
           </h1>
-          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+          <p className="text-xs sm:text-sm text-muted-foreground">
             Account security, cloud backups (Dropbox, Google Drive, iCloud, WebDAV), exports, offline PWA sync, and user directory
           </p>
         </div>
@@ -495,7 +495,7 @@ export function SettingsView({
       )}
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-        <TabsList className="bg-muted/60 p-1 flex-wrap h-auto">
+        <TabsList className="bg-muted/60 p-1 flex-wrap h-auto gap-1 w-fit">
           <TabsTrigger value="account" className="text-xs gap-1.5">
             <User className="h-3.5 w-3.5" />
             My Account &amp; Workspace
@@ -1118,7 +1118,7 @@ export function SettingsView({
                             <div className="font-semibold text-xs sm:text-sm flex items-center gap-1.5">
                               <span>{u.name}</span>
                               {isSelf && (
-                                <Badge variant="outline" className="text-[9px] py-0">
+                                <Badge variant="outline" className="text-[10px] px-2 py-0.5">
                                   You
                                 </Badge>
                               )}
@@ -1130,7 +1130,7 @@ export function SettingsView({
                           <TableCell>
                             <Badge
                               variant={u.role === "admin" ? "info" : "outline"}
-                              className="text-[9px] uppercase font-mono py-0"
+                              className="text-[10px] uppercase font-mono px-2 py-0.5"
                             >
                               {u.role}
                             </Badge>
@@ -1138,7 +1138,7 @@ export function SettingsView({
                           <TableCell>
                             <Badge
                               variant={u.isActive ? "success" : "destructive"}
-                              className="text-[9px] uppercase font-mono py-0"
+                              className="text-[10px] uppercase font-mono px-2 py-0.5"
                             >
                               {u.isActive ? "Active" : "Disabled"}
                             </Badge>

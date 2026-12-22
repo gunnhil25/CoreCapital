@@ -189,7 +189,7 @@ export function SetupView() {
                       <Layers className="h-3.5 w-3.5 text-sky-500" />
                       Start Clean
                     </span>
-                    <Badge variant="info" className="text-[9px] py-0">
+                    <Badge variant="info" className="text-[10px] px-2 py-0.5">
                       Recommended
                     </Badge>
                   </div>
@@ -212,7 +212,7 @@ export function SetupView() {
                       <Database className="h-3.5 w-3.5 text-indigo-500" />
                       Load Demo Data
                     </span>
-                    <Badge variant="outline" className="text-[9px] py-0">
+                    <Badge variant="outline" className="text-[10px] px-2 py-0.5">
                       Preview
                     </Badge>
                   </div>

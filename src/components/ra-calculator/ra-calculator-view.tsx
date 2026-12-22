@@ -82,11 +82,11 @@ export function RaCalculatorView({ baseCurrency = "AUD" }: RaCalculatorViewProps
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
+        <div className="space-y-1">
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
             ADF / DHA Rent Allowance Calculator
           </h1>
-          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+          <p className="text-xs sm:text-sm text-muted-foreground">
             Instant stateless calculator for Defence Housing Australia Rent Allowance (RA), ceilings, member contributions &amp; split rent
           </p>
         </div>
@@ -331,7 +331,7 @@ export function RaCalculatorView({ baseCurrency = "AUD" }: RaCalculatorViewProps
               </div>
 
               <div className="rounded-xl border border-primary/30 bg-primary/10 p-4 space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-3">
                   <div>
                     <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                       Total Out-of-Pocket Cost
@@ -348,7 +348,7 @@ export function RaCalculatorView({ baseCurrency = "AUD" }: RaCalculatorViewProps
                   </div>
                 </div>
 
-                <div className="border-t border-primary/20 pt-3 flex items-center justify-between">
+                <div className="border-t border-primary/20 pt-3 flex items-center justify-between gap-3">
                   <div>
                     <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                       Split Cost ({result.splitCount} {result.splitCount === 1 ? "Person" : "People"})

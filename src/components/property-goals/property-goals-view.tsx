@@ -472,11 +472,11 @@ export function PropertyGoalsView({ initialData }: PropertyGoalsViewProps) {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
+        <div className="space-y-1">
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
             {goal ? goal.goalName : "Mortgage Deposit Goal Planner"}
           </h1>
-          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5 flex flex-wrap items-center gap-1.5">
+          <p className="text-xs sm:text-sm text-muted-foreground flex flex-wrap items-center gap-1.5">
             {goal ? (
               <>
                 <span className="inline-flex items-center gap-1">
@@ -1298,7 +1298,7 @@ export function PropertyGoalsView({ initialData }: PropertyGoalsViewProps) {
                           ? "success"
                           : "warning"
                       }
-                      className="text-[10px] py-0"
+                      className="text-[10px] px-2 py-0.5"
                     >
                       {goal.monthlySavingsPace >= goal.requiredMonthlySavingsRate
                         ? `On Track (${fmt(goal.monthlySavingsPace)}/mo)`
@@ -1371,7 +1371,7 @@ export function PropertyGoalsView({ initialData }: PropertyGoalsViewProps) {
                     <div className="p-3 rounded-lg border bg-muted/20 space-y-1.5 text-xs">
                       <div className="flex items-center justify-between">
                         <span className="font-semibold text-foreground">Tax Arbitrage Benefit</span>
-                        <Badge variant="success" className="font-mono text-[10px] px-1.5 py-0">
+                        <Badge variant="success" className="font-mono text-[10px] px-2 py-0.5">
                           +{fmt(fhss.estimatedTaxSaved)} Tax Saved
                         </Badge>
                       </div>
@@ -1405,10 +1405,10 @@ export function PropertyGoalsView({ initialData }: PropertyGoalsViewProps) {
                               <div className="min-w-0">
                                 <div className="font-medium flex items-center gap-1.5 flex-wrap">
                                   <span className="truncate">{c.fundName}</span>
-                                  <Badge variant="outline" className="text-[9px] py-0 font-mono">
+                                  <Badge variant="outline" className="text-[10px] px-2 py-0.5 font-mono">
                                     {c.financialYear}
                                   </Badge>
-                                  <Badge variant="outline" className="text-[9px] py-0">
+                                  <Badge variant="outline" className="text-[10px] px-2 py-0.5">
                                     {c.contributionType === "concessional"
                                       ? "Concessional"
                                       : "Non-Concessional"}
@@ -1478,7 +1478,7 @@ export function PropertyGoalsView({ initialData }: PropertyGoalsViewProps) {
                         <p className="font-mono text-base font-bold text-foreground">
                           {dhoas.currentServiceYears} Years
                         </p>
-                        <Badge variant="info" className="text-[9px] py-0 font-mono">
+                        <Badge variant="info" className="text-[10px] px-2 py-0.5 font-mono">
                           {dhoas.currentTier.tier === 0
                             ? "Under 4 Yrs"
                             : `Tier ${dhoas.currentTier.tier}`}
@@ -1498,7 +1498,7 @@ export function PropertyGoalsView({ initialData }: PropertyGoalsViewProps) {
                             ? "Custom Amount"
                             : `Tier ${dhoas.projectedTier.tier}`}
                         </p>
-                        <Badge variant="success" className="text-[9px] py-0 font-mono">
+                        <Badge variant="success" className="text-[10px] px-2 py-0.5 font-mono">
                           {dhoas.projectedTier.name.split(" (")[0]}
                         </Badge>
                       </div>
@@ -1546,7 +1546,7 @@ export function PropertyGoalsView({ initialData }: PropertyGoalsViewProps) {
                           return (
                             <div
                               key={tierNum}
-                              className={`p-2 rounded border flex items-center justify-between ${
+                              className={`p-3 rounded-lg border flex items-center justify-between ${
                                 isActive
                                   ? "bg-indigo-500/10 border-indigo-500/30 text-indigo-600 dark:text-indigo-400 font-bold"
                                   : "bg-muted/20 opacity-75"

@@ -360,11 +360,11 @@ export function TaxTrackerView({ initialData }: TaxTrackerViewProps) {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
+        <div className="space-y-1">
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
             Australian Tax Return (ATO)
           </h1>
-          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+          <p className="text-xs sm:text-sm text-muted-foreground">
             {getFYLabel(data.financialYear)} (1 July – 30 June) • Stage 3 brackets, Medicare Levy exemption, ledger deductions &amp; asset depreciation
           </p>
         </div>
@@ -513,7 +513,7 @@ export function TaxTrackerView({ initialData }: TaxTrackerViewProps) {
 
       {/* Main Workspace Tabs */}
       <Tabs defaultValue="estimator" className="space-y-4">
-        <TabsList className="flex flex-wrap h-auto gap-1">
+        <TabsList className="flex flex-wrap h-auto gap-1 w-fit">
           <TabsTrigger value="estimator" className="gap-1.5">
             <Calculator className="h-3.5 w-3.5" />
             Tax Estimator
@@ -911,7 +911,7 @@ export function TaxTrackerView({ initialData }: TaxTrackerViewProps) {
                 </div>
 
                 {liveLaundryPreview.warning && (
-                  <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-[11px] text-amber-700 dark:text-amber-400 flex gap-1.5">
+                  <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-[11px] text-amber-700 dark:text-amber-400 flex gap-2">
                     <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
                     <span>{liveLaundryPreview.warning}</span>
                   </div>
@@ -1385,7 +1385,7 @@ export function TaxTrackerView({ initialData }: TaxTrackerViewProps) {
                                   {asset.lifetimeSchedule.map((row) => (
                                     <div
                                       key={row.financialYear}
-                                      className={`rounded-md border p-2 text-[11px] ${
+                                      className={`rounded-lg border p-3 text-[11px] ${
                                         row.financialYear === data.financialYear
                                           ? "border-primary bg-primary/5"
                                           : "bg-background"
