@@ -118,7 +118,7 @@ export interface TransactionQueryFilters {
   search?: string;
   status?: string;
   excludeReversals?: boolean;
-  type?: "all" | "expense" | "income" | "split";
+  type?: "all" | "expense" | "income" | "transfer" | "split";
   dateFrom?: string;
   dateTo?: string;
 }

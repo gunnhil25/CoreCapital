@@ -159,10 +159,23 @@ function filterTransactionsInMemory(
     list = list.filter((t) => !t.isReversal);
   }
 
+  const transferCatIds = new Set(
+    inMemoryCategories
+      .filter((c) => c.type === "transfer")
+      .map((c) => toUuid(c.id))
+  );
+  const isTransferTx = (t: TransactionWithLedger) =>
+    t.ledgerEntries.length > 0 &&
+    t.ledgerEntries.every(
+      (le) => le.categoryId && transferCatIds.has(toUuid(le.categoryId))
+    );
+
   if (filters?.type === "expense") {
-    list = list.filter((t) => (parseFloat(t.amount) || 0) < 0);
+    list = list.filter((t) => (parseFloat(t.amount) || 0) < 0 && !isTransferTx(t));
   } else if (filters?.type === "income") {
-    list = list.filter((t) => (parseFloat(t.amount) || 0) > 0);
+    list = list.filter((t) => (parseFloat(t.amount) || 0) > 0 && !isTransferTx(t));
+  } else if (filters?.type === "transfer") {
+    list = list.filter((t) => isTransferTx(t));
   } else if (filters?.type === "split") {
     list = list.filter((t) => t.isSplit);
   }
@@ -350,10 +363,34 @@ export async function getTransactionsPaginated(
       baseConditions.push(eq(transactions.isReversal, false));
     }
 
+    const transferCatUuids = categoryRows
+      .filter((c) => c.type === "transfer")
+      .map((c) => c.id);
+
+    const txIdsForTransfers =
+      transferCatUuids.length > 0
+        ? db
+            .select({ id: ledgerEntries.transactionId })
+            .from(ledgerEntries)
+            .where(inArray(ledgerEntries.categoryId, transferCatUuids))
+        : null;
+
     if (query?.type === "expense") {
       baseConditions.push(sql`${transactions.amount}::numeric < 0`);
+      if (txIdsForTransfers) {
+        baseConditions.push(sql`${transactions.id} NOT IN (${txIdsForTransfers})`);
+      }
     } else if (query?.type === "income") {
       baseConditions.push(sql`${transactions.amount}::numeric > 0`);
+      if (txIdsForTransfers) {
+        baseConditions.push(sql`${transactions.id} NOT IN (${txIdsForTransfers})`);
+      }
+    } else if (query?.type === "transfer") {
+      if (txIdsForTransfers) {
+        baseConditions.push(inArray(transactions.id, txIdsForTransfers));
+      } else {
+        baseConditions.push(sql`1 = 0`);
+      }
     } else if (query?.type === "split") {
       baseConditions.push(eq(transactions.isSplit, true));
     }
@@ -448,8 +485,12 @@ export async function getTransactionsPaginated(
         .select({
           totalMatchingCount: sql<number>`count(*)::int`,
           activeCount: sql<number>`count(*) filter (where ${transactions.status} = 'posted' and not ${transactions.isReversal})::int`,
-          totalInflow: sql<string>`coalesce(sum(case when ${transactions.status} = 'posted' and not ${transactions.isReversal} and ${transactions.amount}::numeric > 0 then ${transactions.amount}::numeric else 0 end), 0)::text`,
-          totalOutflow: sql<string>`coalesce(sum(case when ${transactions.status} = 'posted' and not ${transactions.isReversal} and ${transactions.amount}::numeric < 0 then abs(${transactions.amount}::numeric) else 0 end), 0)::text`,
+          totalInflow: txIdsForTransfers
+            ? sql<string>`coalesce(sum(case when ${transactions.status} = 'posted' and not ${transactions.isReversal} and ${transactions.amount}::numeric > 0 and ${transactions.id} NOT IN (${txIdsForTransfers}) then ${transactions.amount}::numeric else 0 end), 0)::text`
+            : sql<string>`coalesce(sum(case when ${transactions.status} = 'posted' and not ${transactions.isReversal} and ${transactions.amount}::numeric > 0 then ${transactions.amount}::numeric else 0 end), 0)::text`,
+          totalOutflow: txIdsForTransfers
+            ? sql<string>`coalesce(sum(case when ${transactions.status} = 'posted' and not ${transactions.isReversal} and ${transactions.amount}::numeric < 0 and ${transactions.id} NOT IN (${txIdsForTransfers}) then abs(${transactions.amount}::numeric) else 0 end), 0)::text`
+            : sql<string>`coalesce(sum(case when ${transactions.status} = 'posted' and not ${transactions.isReversal} and ${transactions.amount}::numeric < 0 then abs(${transactions.amount}::numeric) else 0 end), 0)::text`,
         })
         .from(transactions)
         .where(baseWhere),
@@ -560,9 +601,18 @@ export async function getTransactionsPaginated(
   let activeCount = 0;
   let totalInflow = 0;
   let totalOutflow = 0;
+  const memTransferCatIds = new Set(
+    userCats.filter((c) => c.type === "transfer").map((c) => toUuid(c.id))
+  );
   for (const tx of filtered) {
     if (tx.status === "posted" && !tx.isReversal) {
       activeCount += 1;
+      const isTransfer =
+        tx.ledgerEntries.length > 0 &&
+        tx.ledgerEntries.every(
+          (le) => le.categoryId && memTransferCatIds.has(toUuid(le.categoryId))
+        );
+      if (isTransfer) continue;
       const amt = parseFloat(tx.amount) || 0;
       if (amt > 0) totalInflow += amt;
       else if (amt < 0) totalOutflow += Math.abs(amt);
@@ -1058,5 +1108,67 @@ export const ledgerRepo = {
         timestamp: batch.importedAt,
       });
     }
+  },
+
+  addTransferTransactions: async (params: {
+    outgoingTx: TransactionWithLedger;
+    incomingTx: TransactionWithLedger;
+  }): Promise<void> => {
+    const { outgoingTx, incomingTx } = params;
+    if (await isDbReady()) {
+      await db.transaction(async (trx) => {
+        const outRes = await insertDbTransactionWithLedger(trx, outgoingTx);
+        const inRes = await insertDbTransactionWithLedger(trx, incomingTx);
+        await trx.insert(auditLogs).values([
+          {
+            id: crypto.randomUUID(),
+            userId: outRes.dbUserId,
+            entityType: "transaction",
+            entityId: outRes.dbTxId,
+            action: "TRANSFER",
+            newState: { pairedTransactionId: inRes.dbTxId, direction: "out" },
+            reason: outgoingTx.cleanDescription,
+            timestamp: new Date(outgoingTx.createdAt),
+          },
+          {
+            id: crypto.randomUUID(),
+            userId: inRes.dbUserId,
+            entityType: "transaction",
+            entityId: inRes.dbTxId,
+            action: "TRANSFER",
+            newState: { pairedTransactionId: outRes.dbTxId, direction: "in" },
+            reason: incomingTx.cleanDescription,
+            timestamp: new Date(incomingTx.createdAt),
+          },
+        ]);
+      });
+      return;
+    }
+
+    inMemoryTransactions.unshift(incomingTx);
+    applyInMemoryAccountBalanceDelta(incomingTx.userId, incomingTx.accountId, incomingTx.amount);
+    inMemoryTransactions.unshift(outgoingTx);
+    applyInMemoryAccountBalanceDelta(outgoingTx.userId, outgoingTx.accountId, outgoingTx.amount);
+
+    inMemoryAuditLogs.unshift(
+      {
+        id: crypto.randomUUID(),
+        userId: incomingTx.userId,
+        entityType: "transaction",
+        entityId: incomingTx.id,
+        action: "TRANSFER",
+        reason: incomingTx.cleanDescription,
+        timestamp: incomingTx.createdAt,
+      },
+      {
+        id: crypto.randomUUID(),
+        userId: outgoingTx.userId,
+        entityType: "transaction",
+        entityId: outgoingTx.id,
+        action: "TRANSFER",
+        reason: outgoingTx.cleanDescription,
+        timestamp: outgoingTx.createdAt,
+      }
+    );
   },
 };

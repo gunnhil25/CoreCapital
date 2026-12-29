@@ -18,7 +18,7 @@ import {
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { formatCurrency, formatDate, summarizeAccountNetWorth } from "@/lib/utils";
 import {
   buildCategorySpendingHierarchy,
   CategoryDistributionPoint,
@@ -31,7 +31,7 @@ import {
 import { getAuthStatusAction } from "@/actions/auth";
 import { getPropertyGoalModelAction } from "@/actions/property-goals";
 import { getBudgetsAction } from "@/actions/budgets";
-import { getCategoriesAction, getTransactionsAction } from "@/actions/transactions";
+import { getAccountsAction, getCategoriesAction, getTransactionsAction } from "@/actions/transactions";
 
 export const dynamic = "force-dynamic";
 
@@ -40,13 +40,17 @@ export default async function DashboardPage() {
   if (!initialized) redirect("/setup");
   if (!user) redirect("/login");
 
-  const [{ hasGoal, goal, liveLiquidAccountSavings, baseCurrency, dhoas, fhss }, budgets, transactions, categories] =
+  const [{ hasGoal, goal, baseCurrency, dhoas, fhss }, accounts, budgets, transactions, categories] =
     await Promise.all([
       getPropertyGoalModelAction(),
-      getBudgetsAction(),
+      getAccountsAction(),
+      getBudgetsAction({ scope: "current_period" }),
       getTransactionsAction(),
       getCategoriesAction(),
     ]);
+
+  const netWorthSummary = summarizeAccountNetWorth(accounts);
+  const liveLiquidAccountSavings = netWorthSummary.liquidAssets;
 
   const progressPct =
     goal && goal.totalRequiredCash > 0
@@ -59,14 +63,23 @@ export default async function DashboardPage() {
   const budgetUtilizationPct =
     totalBudgetLimit > 0 ? budgetSummary.overallPct : 0;
 
-  // Live inflow, outflow, and savings rate from posted non-reversal ledger records
+  // Live inflow, outflow, and savings rate from posted non-reversal, non-transfer ledger records
+  const transferCatIds = new Set(
+    categories.filter((c) => c.type === "transfer").map((c) => c.id)
+  );
+  const isTransferTx = (tx: (typeof transactions)[number]) =>
+    tx.ledgerEntries.length > 0 &&
+    tx.ledgerEntries.every((le) => le.categoryId && transferCatIds.has(le.categoryId));
+
   const activeTransactions = transactions.filter(
     (t) => t.status === "posted" && !t.isReversal
   );
-  const totalInflow = activeTransactions
+  const cashFlowTransactions = activeTransactions.filter((t) => !isTransferTx(t));
+
+  const totalInflow = cashFlowTransactions
     .filter((t) => parseFloat(t.amount) > 0)
     .reduce((sum, t) => sum + parseFloat(t.amount), 0);
-  const totalOutflow = activeTransactions
+  const totalOutflow = cashFlowTransactions
     .filter((t) => parseFloat(t.amount) < 0)
     .reduce((sum, t) => sum + Math.abs(parseFloat(t.amount)), 0);
   const savingsRatePct =
@@ -74,9 +87,9 @@ export default async function DashboardPage() {
       ? Math.max(0, Math.round(((totalInflow - totalOutflow) / totalInflow) * 1000) / 10)
       : 0;
 
-  // Build monthly bar chart points dynamically from active ledger transactions
+  // Build monthly bar chart points dynamically from active non-transfer ledger transactions
   const monthBuckets = new Map<string, { label: string; income: number; expenses: number }>();
-  for (const tx of activeTransactions) {
+  for (const tx of cashFlowTransactions) {
     const ym = tx.date.slice(0, 7); // YYYY-MM
     const d = new Date(`${tx.date}T00:00:00`);
     const label = isNaN(d.getTime())

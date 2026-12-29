@@ -925,6 +925,15 @@ export const accountsCategoriesRepo = {
     const rateStr = (Math.round((input.interestRatePct ?? 0) * 100) / 100).toFixed(2);
 
     if (await isDbReady()) {
+      const dbUserId = toUuid(userId);
+      const dbAccId = toUuid(id);
+      const [existing] = await db
+        .select({ currentBalance: accounts.currentBalance })
+        .from(accounts)
+        .where(and(eq(accounts.id, dbAccId), eq(accounts.userId, dbUserId)))
+        .limit(1);
+      if (!existing) return null;
+
       const [updated] = await db
         .update(accounts)
         .set({
@@ -938,10 +947,24 @@ export const accountsCategoriesRepo = {
           interestRatePct: rateStr,
           updatedAt: new Date(),
         })
-        .where(and(eq(accounts.id, toUuid(id)), eq(accounts.userId, toUuid(userId))))
+        .where(and(eq(accounts.id, dbAccId), eq(accounts.userId, dbUserId)))
         .returning();
 
       if (!updated) return null;
+
+      if (existing.currentBalance !== balanceStr) {
+        await db.insert(auditLogs).values({
+          id: crypto.randomUUID(),
+          userId: dbUserId,
+          entityType: "account",
+          entityId: dbAccId,
+          action: "UPDATE_METADATA",
+          previousState: { currentBalance: existing.currentBalance },
+          newState: { currentBalance: balanceStr },
+          reason: `Manual balance adjustment on "${trimmedName}" (${existing.currentBalance} → ${balanceStr})`,
+        });
+      }
+
       return {
         id: updated.id,
         userId: updated.userId,
@@ -959,6 +982,7 @@ export const accountsCategoriesRepo = {
 
     const acc = inMemoryAccounts.find((a) => a.id === id && a.userId === userId);
     if (!acc) return null;
+    const prevBalance = acc.currentBalance;
 
     acc.name = trimmedName;
     acc.institution = trimmedInst;
@@ -968,6 +992,18 @@ export const accountsCategoriesRepo = {
     acc.currentBalance = balanceStr;
     acc.isOffsetAccount = isOffset;
     acc.interestRatePct = rateStr;
+
+    if (prevBalance !== balanceStr) {
+      inMemoryAuditLogs.unshift({
+        id: crypto.randomUUID(),
+        userId,
+        entityType: "account",
+        entityId: acc.id,
+        action: "UPDATE_METADATA",
+        reason: `Manual balance adjustment on "${trimmedName}" (${prevBalance} → ${balanceStr})`,
+        timestamp: new Date().toISOString(),
+      });
+    }
 
     for (const tx of inMemoryTransactions) {
       if (tx.userId === userId && tx.accountId === id) {

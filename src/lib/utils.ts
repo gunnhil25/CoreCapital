@@ -69,3 +69,67 @@ export function formatDate(dateString: string | Date | null | undefined): string
     year: "numeric",
   }).format(d);
 }
+
+export interface NetWorthSummary {
+  liquidAssets: number;
+  investmentAssets: number;
+  totalAssets: number;
+  totalLiabilities: number;
+  netWorth: number;
+  activeCount: number;
+}
+
+const LIQUID_TYPES = new Set(["checking", "savings", "offset"]);
+const INVEST_TYPES = new Set(["investment", "superannuation"]);
+const DEBT_TYPES = new Set(["credit_card", "loan"]);
+
+/**
+ * Computes Assets, Liabilities, and Net Worth across active accounts.
+ * Negative balances on credit_card/loan accounts represent debt owed.
+ */
+export function summarizeAccountNetWorth(
+  accounts: Array<{ accountType: string; currentBalance: string | number; isActive?: boolean }>
+): NetWorthSummary {
+  let liquidAssets = 0;
+  let investmentAssets = 0;
+  let totalLiabilities = 0;
+  let activeCount = 0;
+
+  for (const acc of accounts) {
+    if (acc.isActive === false) continue;
+    activeCount += 1;
+    const bal =
+      typeof acc.currentBalance === "number"
+        ? acc.currentBalance
+        : parseFloat(acc.currentBalance) || 0;
+
+    if (LIQUID_TYPES.has(acc.accountType)) {
+      if (bal >= 0) liquidAssets += bal;
+      else totalLiabilities += Math.abs(bal);
+    } else if (INVEST_TYPES.has(acc.accountType)) {
+      if (bal >= 0) investmentAssets += bal;
+      else totalLiabilities += Math.abs(bal);
+    } else if (DEBT_TYPES.has(acc.accountType)) {
+      if (bal < 0) totalLiabilities += Math.abs(bal);
+      else liquidAssets += bal;
+    } else {
+      if (bal >= 0) liquidAssets += bal;
+      else totalLiabilities += Math.abs(bal);
+    }
+  }
+
+  liquidAssets = Math.round(liquidAssets * 100) / 100;
+  investmentAssets = Math.round(investmentAssets * 100) / 100;
+  totalLiabilities = Math.round(totalLiabilities * 100) / 100;
+  const totalAssets = Math.round((liquidAssets + investmentAssets) * 100) / 100;
+  const netWorth = Math.round((totalAssets - totalLiabilities) * 100) / 100;
+
+  return {
+    liquidAssets,
+    investmentAssets,
+    totalAssets,
+    totalLiabilities,
+    netWorth,
+    activeCount,
+  };
+}

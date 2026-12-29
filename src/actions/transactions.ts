@@ -369,6 +369,157 @@ export async function createTransactionAction(input: CreateTransactionInput) {
   }
 }
 
+export interface CreateTransferInput {
+  fromAccountId: string;
+  toAccountId: string;
+  amount: number;
+  date: string;
+  description?: string;
+  notes?: string;
+}
+
+/**
+ * Records an atomic account-to-account transfer as a paired debit/credit entry
+ * categorized under a `transfer`-type category so it updates both balances without
+ * inflating Income, Expense, or Savings Rate metrics.
+ */
+export async function createTransferAction(input: CreateTransferInput) {
+  try {
+    const absAmount = Math.round(Math.abs(input.amount) * 100) / 100;
+    if (!input.fromAccountId || !input.toAccountId) {
+      return { success: false, error: "Select both source and destination accounts." };
+    }
+    if (input.fromAccountId === input.toAccountId) {
+      return { success: false, error: "Source and destination accounts must be different." };
+    }
+    if (!input.date || !Number.isFinite(absAmount) || absAmount <= 0) {
+      return { success: false, error: "Enter a valid positive amount and transfer date." };
+    }
+
+    const [accounts, categories] = await Promise.all([
+      store.getAccounts(),
+      store.getCategories(),
+    ]);
+    const fromAccount = accounts.find((a) => a.id === input.fromAccountId);
+    const toAccount = accounts.find((a) => a.id === input.toAccountId);
+    if (!fromAccount || !toAccount) {
+      return { success: false, error: "One or both selected accounts were not found." };
+    }
+
+    let transferCategory = categories.find((c) => c.type === "transfer");
+    if (!transferCategory) {
+      transferCategory = await store.addCategory({
+        name: "Internal Transfer",
+        type: "transfer",
+        color: "#6366f1",
+        icon: "ArrowLeftRight",
+      });
+    }
+
+    const trimmedDesc = input.description?.trim();
+    const outDesc = trimmedDesc || `Transfer to ${toAccount.name}`;
+    const inDesc = trimmedDesc || `Transfer from ${fromAccount.name}`;
+    const nowMs = Date.now();
+    const outTxId = crypto.randomUUID();
+    const inTxId = crypto.randomUUID();
+    const outNotes = [
+      input.notes?.trim() || null,
+      `Paired transfer to ${toAccount.name} (TX ${inTxId.slice(0, 8)})`,
+    ]
+      .filter(Boolean)
+      .join(" • ");
+    const inNotes = [
+      input.notes?.trim() || null,
+      `Paired transfer from ${fromAccount.name} (TX ${outTxId.slice(0, 8)})`,
+    ]
+      .filter(Boolean)
+      .join(" • ");
+
+    const outgoingTx: TransactionWithLedger = {
+      id: outTxId,
+      userId: fromAccount.userId,
+      accountId: fromAccount.id,
+      accountName: fromAccount.name,
+      date: input.date,
+      postedDate: input.date,
+      amount: (-absAmount).toFixed(2),
+      currency: fromAccount.currency || "AUD",
+      merchant: toAccount.name,
+      cleanDescription: outDesc,
+      rawDescription: outDesc,
+      status: "posted",
+      isSplit: false,
+      isReversal: false,
+      deduplicationHash: crypto
+        .createHash("sha256")
+        .update(`TRANSFER_OUT|${outTxId}|${fromAccount.id}|${input.date}|${absAmount.toFixed(2)}`)
+        .digest("hex"),
+      notes: outNotes,
+      createdAt: new Date(nowMs).toISOString(),
+      ledgerEntries: [
+        {
+          id: crypto.randomUUID(),
+          transactionId: outTxId,
+          accountId: fromAccount.id,
+          categoryId: transferCategory.id,
+          categoryName: transferCategory.name,
+          categoryColor: transferCategory.color,
+          entryType: "debit",
+          amount: absAmount.toFixed(2),
+          description: outDesc,
+          isReversal: false,
+          sequenceIndex: 0,
+        },
+      ],
+    };
+
+    const incomingTx: TransactionWithLedger = {
+      id: inTxId,
+      userId: toAccount.userId,
+      accountId: toAccount.id,
+      accountName: toAccount.name,
+      date: input.date,
+      postedDate: input.date,
+      amount: absAmount.toFixed(2),
+      currency: toAccount.currency || "AUD",
+      merchant: fromAccount.name,
+      cleanDescription: inDesc,
+      rawDescription: inDesc,
+      status: "posted",
+      isSplit: false,
+      isReversal: false,
+      deduplicationHash: crypto
+        .createHash("sha256")
+        .update(`TRANSFER_IN|${inTxId}|${toAccount.id}|${input.date}|${absAmount.toFixed(2)}`)
+        .digest("hex"),
+      notes: inNotes,
+      createdAt: new Date(nowMs + 1).toISOString(),
+      ledgerEntries: [
+        {
+          id: crypto.randomUUID(),
+          transactionId: inTxId,
+          accountId: toAccount.id,
+          categoryId: transferCategory.id,
+          categoryName: transferCategory.name,
+          categoryColor: transferCategory.color,
+          entryType: "credit",
+          amount: absAmount.toFixed(2),
+          description: inDesc,
+          isReversal: false,
+          sequenceIndex: 0,
+        },
+      ],
+    };
+
+    await store.addTransferTransactions({ outgoingTx, incomingTx });
+    revalidateLedgerDependentPaths();
+
+    return { success: true, outgoingTx, incomingTx };
+  } catch (error: any) {
+    return { success: false, error: error?.message || "Failed to record transfer." };
+  }
+}
+
 /**
  * Enforces Architectural Principle 1: Immutable Ledger System
  * Reverses a transaction by posting an offsetting reversing entry. No hard SQL DELETE.

@@ -14,7 +14,7 @@ import type {
   TransactionWithLedger,
 } from "@/lib/store";
 import type { AtoDeductionCategory } from "@/lib/australian-tax";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { formatCurrency, formatDate, summarizeAccountNetWorth } from "@/lib/utils";
 
 export interface CloudBackupConfig {
   dropboxEnabled: boolean;
@@ -412,7 +412,7 @@ export function generateFinancialReportMarkdown(params: {
 }): string {
   const { userName, baseCurrency, accounts, budgets, subscriptions, transactions, propertyGoal } = params;
   const activeAccounts = accounts.filter((a) => a.isActive);
-  const netBalance = activeAccounts.reduce((s, a) => s + (parseFloat(a.currentBalance) || 0), 0);
+  const nw = summarizeAccountNetWorth(activeAccounts);
   const activeSubs = subscriptions.filter((s) => s.isActive);
   const annualSubsTotal = activeSubs.reduce((s, sub) => s + sub.annualizedAmount, 0);
   const activeTx = transactions
@@ -424,9 +424,11 @@ export function generateFinancialReportMarkdown(params: {
   lines.push(`# CoreCapital Financial Report — ${userName}`);
   lines.push(`Generated on ${new Date().toISOString().slice(0, 10)} • Base Currency: ${baseCurrency}`);
   lines.push("");
-  lines.push("## Accounts Summary");
+  lines.push("## Accounts & Net Worth Summary");
   lines.push(`- **Active Accounts:** ${activeAccounts.length}`);
-  lines.push(`- **Combined Net Balance:** ${formatCurrency(netBalance, baseCurrency)}`);
+  lines.push(`- **Total Assets:** ${formatCurrency(nw.totalAssets, baseCurrency)}`);
+  lines.push(`- **Total Liabilities:** ${formatCurrency(nw.totalLiabilities, baseCurrency)}`);
+  lines.push(`- **Net Worth:** ${formatCurrency(nw.netWorth, baseCurrency)}`);
   lines.push("");
   if (activeAccounts.length > 0) {
     lines.push("| Account | Institution | Type | Balance |");
@@ -506,7 +508,7 @@ export function generateFinancialReportHtml(params: {
 }): string {
   const { userName, baseCurrency, accounts, budgets, subscriptions, transactions, propertyGoal } = params;
   const activeAccounts = accounts.filter((a) => a.isActive);
-  const netBalance = activeAccounts.reduce((s, a) => s + (parseFloat(a.currentBalance) || 0), 0);
+  const netBalance = summarizeAccountNetWorth(activeAccounts).netWorth;
   const activeSubs = subscriptions.filter((s) => s.isActive);
   const annualSubsTotal = activeSubs.reduce((s, sub) => s + sub.annualizedAmount, 0);
   const activeTx = transactions

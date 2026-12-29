@@ -47,6 +47,7 @@ import {
 } from "@/actions/rules";
 import {
   createTransactionAction,
+  createTransferAction,
   editTransactionAction,
   getTransactionsPageDataAction,
   getTransactionsPaginatedAction,
@@ -199,9 +200,14 @@ export function TransactionsView({
   const [search, setSearch] = useState("");
   const [selectedAccount, setSelectedAccount] = useState("all");
   const [selectedCategory, setSelectedCategory] = useState("all");
-  const [selectedType, setSelectedType] = useState<"all" | "expense" | "income" | "split">(
-    "all"
-  );
+  const [selectedType, setSelectedType] = useState<
+    "all" | "expense" | "income" | "transfer" | "split"
+  >("all");
+  const [dateRangePreset, setDateRangePreset] = useState<
+    "all" | "this_month" | "last_month" | "this_fy" | "custom"
+  >("all");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [sortBy, setSortBy] = useState<SortKey>("date_desc");
 
   // Immutable Ledger tab filters & copy state
@@ -224,9 +230,10 @@ export function TransactionsView({
   const defaultCat2 = categories[8]?.id || categories[2]?.id || categories[0]?.id || "";
 
   const [accountId, setAccountId] = useState(accounts[0]?.id || "");
+  const [toAccountId, setToAccountId] = useState(accounts[1]?.id || accounts[0]?.id || "");
   const [date, setDate] = useState(getTodayLocalIso);
   const [amount, setAmount] = useState("");
-  const [txType, setTxType] = useState<"expense" | "income">("expense");
+  const [txType, setTxType] = useState<"expense" | "income" | "transfer">("expense");
   const [cleanDescription, setCleanDescription] = useState("");
   const [merchant, setMerchant] = useState("");
   const [notes, setNotes] = useState("");
@@ -267,6 +274,7 @@ export function TransactionsView({
     setModalError(null);
     setEditingTx(null);
     setAccountId(accounts[0]?.id || "");
+    setToAccountId(accounts[1]?.id || accounts[0]?.id || "");
     setDate(getTodayLocalIso());
     setAmount("");
     setTxType("expense");
@@ -348,6 +356,8 @@ export function TransactionsView({
           accountId: selectedAccount,
           categoryId: selectedCategory,
           type: selectedType,
+          dateFrom: dateFrom || undefined,
+          dateTo: dateTo || undefined,
           search,
           status: "posted",
           excludeReversals: true,
@@ -368,6 +378,8 @@ export function TransactionsView({
     selectedAccount,
     selectedCategory,
     selectedType,
+    dateFrom,
+    dateTo,
     search,
   ]);
 
@@ -383,6 +395,8 @@ export function TransactionsView({
               accountId: selectedAccount,
               categoryId: selectedCategory,
               type: selectedType,
+              dateFrom: dateFrom || undefined,
+              dateTo: dateTo || undefined,
               search,
               status: "posted",
               excludeReversals: true,
@@ -413,11 +427,56 @@ export function TransactionsView({
     }
   };
 
+  const transferCatIds = useMemo(
+    () => new Set(categories.filter((c) => c.type === "transfer").map((c) => c.id)),
+    [categories]
+  );
+
+  const isTransferTransaction = (tx: TransactionWithLedger) =>
+    tx.ledgerEntries.length > 0 &&
+    tx.ledgerEntries.every((le) => le.categoryId && transferCatIds.has(le.categoryId));
+
+  const applyDatePreset = (
+    preset: "all" | "this_month" | "last_month" | "this_fy" | "custom"
+  ) => {
+    setDateRangePreset(preset);
+    const now = new Date();
+    const fmtIso = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
+        d.getDate()
+      ).padStart(2, "0")}`;
+    if (preset === "all") {
+      setDateFrom("");
+      setDateTo("");
+    } else if (preset === "this_month") {
+      setDateFrom(fmtIso(new Date(now.getFullYear(), now.getMonth(), 1)));
+      setDateTo(fmtIso(new Date(now.getFullYear(), now.getMonth() + 1, 0)));
+    } else if (preset === "last_month") {
+      setDateFrom(fmtIso(new Date(now.getFullYear(), now.getMonth() - 1, 1)));
+      setDateTo(fmtIso(new Date(now.getFullYear(), now.getMonth(), 0)));
+    } else if (preset === "this_fy") {
+      const fyStartYear = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
+      setDateFrom(`${fyStartYear}-07-01`);
+      setDateTo(`${fyStartYear + 1}-06-30`);
+    }
+  };
+
   // Ordered category hierarchy for dropdowns & parent-inclusive filter
   const orderedCategories = useMemo(
     () => sortAndFlattenCategories(categories),
     [categories]
   );
+
+  const modalCategories = useMemo(() => {
+    if (txType === "income") {
+      const filtered = orderedCategories.filter((c) => c.type === "income");
+      return filtered.length > 0 ? filtered : orderedCategories;
+    }
+    const filtered = orderedCategories.filter(
+      (c) => c.type === "expense" || c.type === "investment"
+    );
+    return filtered.length > 0 ? filtered : orderedCategories;
+  }, [orderedCategories, txType]);
 
   const selectedCategoryMatchSet = useMemo(() => {
     if (selectedCategory === "all") return null;
@@ -439,6 +498,8 @@ export function TransactionsView({
   const filteredActiveTransactions = useMemo(() => {
     const list = activeTransactions.filter((tx) => {
       if (selectedAccount !== "all" && tx.accountId !== selectedAccount) return false;
+      if (dateFrom && tx.date < dateFrom) return false;
+      if (dateTo && tx.date > dateTo) return false;
       if (
         selectedCategoryMatchSet &&
         !tx.ledgerEntries.some(
@@ -449,8 +510,10 @@ export function TransactionsView({
       }
 
       const amt = parseFloat(tx.amount) || 0;
-      if (selectedType === "expense" && amt >= 0) return false;
-      if (selectedType === "income" && amt <= 0) return false;
+      const isTxTransfer = isTransferTransaction(tx);
+      if (selectedType === "expense" && (amt >= 0 || isTxTransfer)) return false;
+      if (selectedType === "income" && (amt <= 0 || isTxTransfer)) return false;
+      if (selectedType === "transfer" && !isTxTransfer) return false;
       if (selectedType === "split" && !tx.isSplit) return false;
 
       if (search.trim()) {
@@ -524,6 +587,7 @@ export function TransactionsView({
     let inflow = 0;
     let outflow = 0;
     for (const tx of filteredActiveTransactions) {
+      if (isTransferTransaction(tx)) continue;
       const amt = parseFloat(tx.amount) || 0;
       if (amt > 0) inflow += amt;
       else outflow += Math.abs(amt);
@@ -682,6 +746,35 @@ export function TransactionsView({
       setModalError("Please specify a valid positive amount.");
       return;
     }
+
+    if (formMode === "create" && txType === "transfer") {
+      if (!accountId || !toAccountId || accountId === toAccountId) {
+        setModalError("Select two different accounts for the transfer.");
+        return;
+      }
+      startTransition(async () => {
+        const res = await createTransferAction({
+          fromAccountId: accountId,
+          toAccountId,
+          amount: numAmount,
+          date,
+          description: cleanDescription.trim() || undefined,
+          notes: notes.trim() || undefined,
+        });
+        if (res.success) {
+          await refreshPageData();
+          setFormMode(null);
+          setActionMessage({
+            type: "success",
+            text: "Account transfer recorded across both accounts (excluded from income/expense totals).",
+          });
+        } else {
+          setModalError(res.error || "Failed to record transfer.");
+        }
+      });
+      return;
+    }
+
     if (!cleanDescription.trim()) {
       setModalError("Please enter a description or merchant name.");
       return;
@@ -1099,7 +1192,7 @@ export function TransactionsView({
                   value={selectedType}
                   onChange={(e) =>
                     setSelectedType(
-                      e.target.value as "all" | "expense" | "income" | "split"
+                      e.target.value as "all" | "expense" | "income" | "transfer" | "split"
                     )
                   }
                   className={SELECT_CLS}
@@ -1107,6 +1200,7 @@ export function TransactionsView({
                   <option value="all">All Types</option>
                   <option value="expense">Expenses Only</option>
                   <option value="income">Income Only</option>
+                  <option value="transfer">Transfers Only</option>
                   <option value="split">Split Only</option>
                 </select>
 
@@ -1125,6 +1219,59 @@ export function TransactionsView({
                   <option value="account_asc">Sort: Account (A–Z)</option>
                   <option value="category_asc">Sort: Category (A–Z)</option>
                 </select>
+              </div>
+
+              <div className="mt-3 pt-3 border-t flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-medium text-muted-foreground mr-1">
+                  Period:
+                </span>
+                {(
+                  [
+                    { key: "all", label: "All Time" },
+                    { key: "this_month", label: "This Month" },
+                    { key: "last_month", label: "Last Month" },
+                    { key: "this_fy", label: "This FY" },
+                    { key: "custom", label: "Custom" },
+                  ] as const
+                ).map((preset) => (
+                  <button
+                    key={preset.key}
+                    type="button"
+                    onClick={() => applyDatePreset(preset.key)}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-medium border transition-colors ${
+                      dateRangePreset === preset.key
+                        ? "bg-primary text-primary-foreground border-primary"
+                        : "bg-background text-muted-foreground hover:text-foreground border-border"
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+                {(dateRangePreset === "custom" || dateFrom || dateTo) && (
+                  <div className="flex items-center gap-1.5 ml-auto">
+                    <Input
+                      type="date"
+                      aria-label="Filter from date"
+                      value={dateFrom}
+                      onChange={(e) => {
+                        setDateRangePreset("custom");
+                        setDateFrom(e.target.value);
+                      }}
+                      className="h-7 text-[11px] w-[135px] tabular-nums"
+                    />
+                    <span className="text-[11px] text-muted-foreground">to</span>
+                    <Input
+                      type="date"
+                      aria-label="Filter to date"
+                      value={dateTo}
+                      onChange={(e) => {
+                        setDateRangePreset("custom");
+                        setDateTo(e.target.value);
+                      }}
+                      className="h-7 text-[11px] w-[135px] tabular-nums"
+                    />
+                  </div>
+                )}
               </div>
             </CardContent>
           </Card>
@@ -1200,7 +1347,49 @@ export function TransactionsView({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredActiveTransactions.length === 0 ? (
+                  {outbox.map((queued) => {
+                    const qAmt = Number(queued.payload.amount) || 0;
+                    const qNeg = qAmt < 0;
+                    const qAcc =
+                      accounts.find((a) => a.id === queued.payload.accountId)?.name ||
+                      "Account";
+                    return (
+                      <TableRow key={queued.mutationId} className="bg-amber-500/5">
+                        <TableCell className="tabular-nums text-xs whitespace-nowrap">
+                          {formatDate(String(queued.payload.date || ""))}
+                        </TableCell>
+                        <TableCell>
+                          <div className="font-medium text-xs sm:text-sm flex items-center gap-1.5 flex-wrap">
+                            <span>{String(queued.payload.cleanDescription || "Offline Entry")}</span>
+                            <Badge variant="warning" className="text-[10px] px-2 py-0.5">
+                              Queued Offline
+                            </Badge>
+                          </div>
+                        </TableCell>
+                        <TableCell className="hidden md:table-cell text-xs text-muted-foreground">
+                          {qAcc}
+                        </TableCell>
+                        <TableCell className="text-xs text-muted-foreground">
+                          Pending sync
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums font-semibold text-xs sm:text-sm whitespace-nowrap">
+                          <span
+                            className={
+                              qNeg
+                                ? "text-rose-600 dark:text-rose-400"
+                                : "text-emerald-600 dark:text-emerald-400"
+                            }
+                          >
+                            {qNeg ? fmt(qAmt) : `+${fmt(qAmt)}`}
+                          </span>
+                        </TableCell>
+                        <TableCell className="text-right text-[11px] text-muted-foreground">
+                          Syncing...
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                  {filteredActiveTransactions.length === 0 && outbox.length === 0 ? (
                     <TableRow>
                       <TableCell
                         colSpan={6}
@@ -1793,7 +1982,7 @@ export function TransactionsView({
                   onClick={() => setTxType("expense")}
                   className="flex-1 text-xs"
                 >
-                  Expense / Debit
+                  Expense
                 </Button>
                 <Button
                   type="button"
@@ -1802,37 +1991,103 @@ export function TransactionsView({
                   onClick={() => setTxType("income")}
                   className="flex-1 text-xs"
                 >
-                  Income / Credit
+                  Income
                 </Button>
+                {formMode === "create" && accounts.length >= 2 && (
+                  <Button
+                    type="button"
+                    variant={txType === "transfer" ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => {
+                      setTxType("transfer");
+                      setIsSplitMode(false);
+                      if (toAccountId === accountId) {
+                        const other = accounts.find((a) => a.id !== accountId);
+                        if (other) setToAccountId(other.id);
+                      }
+                    }}
+                    className="flex-1 text-xs"
+                  >
+                    Transfer
+                  </Button>
+                )}
               </div>
 
               {/* Account and Date */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <Label>Target Account</Label>
-                  <select
-                    value={accountId}
-                    onChange={(e) => setAccountId(e.target.value)}
-                    className={SELECT_CLS}
-                  >
-                    {accounts.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.name}
-                      </option>
-                    ))}
-                  </select>
+              {txType === "transfer" && formMode === "create" ? (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="space-y-1">
+                    <Label htmlFor="tx-from-account">From Account</Label>
+                    <select
+                      id="tx-from-account"
+                      value={accountId}
+                      onChange={(e) => setAccountId(e.target.value)}
+                      className={SELECT_CLS}
+                    >
+                      {accounts.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="tx-to-account">To Account</Label>
+                    <select
+                      id="tx-to-account"
+                      value={toAccountId}
+                      onChange={(e) => setToAccountId(e.target.value)}
+                      className={SELECT_CLS}
+                    >
+                      {accounts.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="tx-date">Date</Label>
+                    <Input
+                      id="tx-date"
+                      type="date"
+                      value={date}
+                      onChange={(e) => setDate(e.target.value)}
+                      className="h-9 text-xs tabular-nums"
+                      required
+                    />
+                  </div>
                 </div>
-                <div className="space-y-1">
-                  <Label>Date</Label>
-                  <Input
-                    type="date"
-                    value={date}
-                    onChange={(e) => setDate(e.target.value)}
-                    className="h-9 text-xs font-mono"
-                    required
-                  />
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label htmlFor="tx-account">Target Account</Label>
+                    <select
+                      id="tx-account"
+                      value={accountId}
+                      onChange={(e) => setAccountId(e.target.value)}
+                      className={SELECT_CLS}
+                    >
+                      {accounts.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="tx-date">Date</Label>
+                    <Input
+                      id="tx-date"
+                      type="date"
+                      value={date}
+                      onChange={(e) => setDate(e.target.value)}
+                      className="h-9 text-xs tabular-nums"
+                      required
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Amount and Description */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1850,13 +2105,19 @@ export function TransactionsView({
                   />
                 </div>
                 <div className="space-y-1">
-                  <Label>Description</Label>
+                  <Label>
+                    {txType === "transfer" ? "Description (optional)" : "Description"}
+                  </Label>
                   <Input
-                    placeholder="e.g. Woolworths Adelaide"
+                    placeholder={
+                      txType === "transfer"
+                        ? "e.g. Monthly savings transfer"
+                        : "e.g. Woolworths Adelaide"
+                    }
                     value={cleanDescription}
                     onChange={(e) => setCleanDescription(e.target.value)}
                     className="h-9 text-xs"
-                    required
+                    required={txType !== "transfer"}
                   />
                 </div>
               </div>
@@ -1920,6 +2181,8 @@ export function TransactionsView({
               )}
 
               {/* Split Toggle */}
+              {txType !== "transfer" && (
+                <>
               <div className="pt-2 border-t flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Scissors className="h-4 w-4 text-sky-500" />
@@ -1945,7 +2208,7 @@ export function TransactionsView({
                     onChange={(e) => setCategoryId(e.target.value)}
                     className={SELECT_CLS}
                   >
-                    {orderedCategories.map((c) => (
+                    {modalCategories.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.depth === 1 ? `↳ ${c.displayLabel}` : c.name}
                       </option>
@@ -2027,6 +2290,8 @@ export function TransactionsView({
                     + Add Another Split
                   </Button>
                 </div>
+              )}
+                </>
               )}
 
               {formMode === "edit" && (
