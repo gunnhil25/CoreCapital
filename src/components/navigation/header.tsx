@@ -2,17 +2,13 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import {
   Plus,
-  Upload,
-  Sparkles,
   Calendar,
-  Clock,
   Settings,
   LogOut,
   UserCheck,
-  Wifi,
   WifiOff,
   RefreshCw,
   Download,
@@ -20,7 +16,6 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { useOfflineSync } from "@/components/pwa/offline-sync-provider";
 import { clearOfflineClientData } from "@/lib/offline-sync";
@@ -28,16 +23,54 @@ import { navItems } from "@/components/navigation/sidebar";
 import { logoutAction, SafeUser } from "@/actions/auth";
 import { cn } from "@/lib/utils";
 
+const ROUTE_TITLES: Record<string, string> = {
+  "/": "Overview",
+  "/accounts": "Accounts & Categories",
+  "/transactions": "Transactions",
+  "/ingest": "Import Statements",
+  "/budgets": "Budgets",
+  "/subscriptions": "Subscriptions",
+  "/cash-flow": "Cash Flow",
+  "/property-goals": "Property Goal",
+  "/tax": "Tax Return (ATO)",
+  "/rules": "Classification Rules",
+  "/ra-calculator": "DHA Rent Allowance",
+  "/settings": "Settings",
+};
+
 export function Header({ user }: { user: SafeUser }) {
   const router = useRouter();
   const pathname = usePathname();
   const [isPending, startTransition] = useTransition();
-  const [now, setNow] = useState<Date | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // Zero-idle-CPU static date label (no 1Hz setInterval re-render loop)
+  const dateLabel = useMemo(() => {
+    try {
+      return new Intl.DateTimeFormat("en-AU", {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      }).format(new Date());
+    } catch {
+      return "";
+    }
+  }, []);
 
   useEffect(() => {
     setMobileMenuOpen(false);
   }, [pathname]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mobileMenuOpen]);
+
   const {
     isOnline,
     outbox,
@@ -48,31 +81,6 @@ export function Header({ user }: { user: SafeUser }) {
     syncNow,
   } = useOfflineSync();
 
-  useEffect(() => {
-    setNow(new Date());
-    const timer = setInterval(() => {
-      setNow(new Date());
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
-
-  const dateLabel = now
-    ? new Intl.DateTimeFormat("en-AU", {
-        weekday: "short",
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-      }).format(now)
-    : "Loading date...";
-
-  const timeLabel = now
-    ? new Intl.DateTimeFormat("en-AU", {
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-      }).format(now)
-    : "--:--:--";
-
   const handleLogout = () => {
     startTransition(async () => {
       await clearOfflineClientData();
@@ -82,42 +90,56 @@ export function Header({ user }: { user: SafeUser }) {
     });
   };
 
+  const handleNewEntryClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (pathname === "/transactions") {
+      e.preventDefault();
+      window.dispatchEvent(new CustomEvent("cc:open-new-transaction"));
+    }
+  };
+
+  const sectionTitle = ROUTE_TITLES[pathname] || "CoreCapital";
+
   return (
-    <header className="h-16 border-b bg-card/75 backdrop-blur-xl px-4 sm:px-6 flex items-center justify-between sticky top-0 z-40">
-      {/* Mobile Branding / Desktop Breadcrumb */}
-      <div className="flex items-center gap-3">
+    <header className="h-16 border-b border-border/70 bg-card/85 backdrop-blur-md px-4 sm:px-6 flex items-center justify-between sticky top-0 z-30">
+      {/* Left: Mobile drawer button + branding OR Desktop context + static date */}
+      <div className="flex items-center gap-3 min-w-0">
         <Button
           type="button"
           variant="ghost"
           size="icon"
           onClick={() => setMobileMenuOpen(true)}
           aria-label="Open navigation menu"
-          className="lg:hidden h-8 w-8 text-muted-foreground hover:text-foreground"
+          className="lg:hidden h-9 w-9 text-muted-foreground hover:text-foreground shrink-0"
         >
           <Menu className="h-5 w-5" />
         </Button>
-        <div className="lg:hidden flex items-center gap-2">
-          <div className="h-8 w-8 rounded-lg bg-gradient-to-tr from-[#6d5dfc] to-[#27c6a5] flex items-center justify-center text-white shadow-sm shadow-[#6d5dfc]/20">
-            <Sparkles className="h-4 w-4" />
+
+        <Link href="/" className="lg:hidden flex items-center gap-2 shrink-0">
+          <div className="h-8 w-8 rounded-xl bg-gradient-to-tr from-indigo-500 to-emerald-500 flex items-center justify-center text-white shadow-sm">
+            <span className="font-extrabold text-sm leading-none">C</span>
           </div>
-          <span className="font-bold text-base bg-gradient-to-r from-[#6d5dfc] to-[#27c6a5] bg-clip-text text-transparent">
+          <span className="font-extrabold text-base tracking-tight text-foreground">
             CoreCapital
           </span>
-        </div>
-        <div className="hidden sm:flex items-center gap-2.5 h-8 text-xs text-muted-foreground font-mono tabular-nums bg-muted/60 border border-border/60 px-3 rounded-lg">
-          <span className="inline-flex items-center gap-1.5">
-            <Calendar className="h-3.5 w-3.5 text-primary shrink-0" />
-            <span>{dateLabel}</span>
+        </Link>
+
+        <div className="hidden lg:flex items-center gap-3 min-w-0">
+          <span className="text-sm font-semibold text-foreground truncate">
+            {sectionTitle}
           </span>
-          <span className="h-3.5 w-px bg-border" aria-hidden="true" />
-          <span className="inline-flex items-center gap-1.5 text-foreground/90">
-            <Clock className="h-3.5 w-3.5 text-primary shrink-0" />
-            <span suppressHydrationWarning>{timeLabel}</span>
-          </span>
+          {dateLabel && (
+            <span
+              suppressHydrationWarning
+              className="inline-flex items-center gap-1.5 h-7 text-xs text-muted-foreground bg-muted/60 border border-border/60 px-2.5 rounded-md tabular-nums"
+            >
+              <Calendar className="h-3.5 w-3.5 text-primary shrink-0" />
+              <span>{dateLabel}</span>
+            </span>
+          )}
         </div>
       </div>
 
-      {/* Global Action Bar & Profile Controls */}
+      {/* Right: Sync warning (only when offline/queued), install, primary action, profile, logout */}
       <div className="flex items-center gap-2">
         {(!isOnline || outbox.length > 0) && (
           <button
@@ -128,8 +150,8 @@ export function Header({ user }: { user: SafeUser }) {
             className={cn(
               "inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium border transition-colors",
               !isOnline
-                ? "border-amber-500/40 bg-amber-500/15 text-amber-600 dark:text-amber-300"
-                : "border-sky-500/40 bg-sky-500/15 text-sky-600 dark:text-sky-300 hover:bg-sky-500/25"
+                ? "border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                : "border-primary/40 bg-primary/10 text-primary hover:bg-primary/20"
             )}
             title={
               !isOnline
@@ -146,20 +168,10 @@ export function Header({ user }: { user: SafeUser }) {
               {!isOnline
                 ? outbox.length > 0
                   ? `Offline (${outbox.length} queued)`
-                  : "Offline Mode"
-                : `Sync ${outbox.length} queued`}
+                  : "Offline"
+                : `Sync ${outbox.length}`}
             </span>
           </button>
-        )}
-
-        {isOnline && outbox.length === 0 && (
-          <span
-            data-testid="online-indicator"
-            className="hidden xl:inline-flex items-center gap-1 h-8 text-[11px] font-mono text-emerald-600 dark:text-emerald-400 px-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20"
-          >
-            <Wifi className="h-3 w-3" />
-            Synced
-          </span>
         )}
 
         {canInstallPwa && !isStandalonePwa && (
@@ -171,43 +183,31 @@ export function Header({ user }: { user: SafeUser }) {
             className="hidden md:inline-flex gap-1.5"
           >
             <Download className="h-3.5 w-3.5" />
-            Install App
+            Install
           </Button>
         )}
 
-        <Button variant="outline" size="sm" asChild className="hidden md:inline-flex">
-          <Link href="/ingest">
-            <Upload className="h-3.5 w-3.5 mr-1.5" />
-            Import CSV
-          </Link>
-        </Button>
-        <Button size="sm" asChild className="shadow-sm hidden sm:inline-flex">
-          <Link href="/transactions?action=new">
-            <Plus className="h-4 w-4 mr-1" />
-            New Entry
-          </Link>
-        </Button>
-
-        <div className="h-5 w-px bg-border mx-1 hidden sm:block" />
+        {pathname !== "/" && (
+          <Button size="sm" asChild className="shadow-sm hidden sm:inline-flex">
+            <Link href="/transactions?action=new" onClick={handleNewEntryClick}>
+              <Plus className="h-4 w-4 mr-1" />
+              New Entry
+            </Link>
+          </Button>
+        )}
 
         <ThemeToggle variant="icon" className="lg:hidden" />
 
         <Link
           href="/settings"
-          className="h-8 flex items-center gap-2 px-3 rounded-lg border bg-background/60 hover:bg-muted/60 transition-colors text-xs"
+          className="h-8 flex items-center gap-2 px-2.5 rounded-lg border border-border/70 bg-background/70 hover:bg-muted/60 transition-colors text-xs"
           title="Settings & User Management"
         >
-          <UserCheck className="h-3.5 w-3.5 text-sky-500 shrink-0" />
+          <UserCheck className="h-3.5 w-3.5 text-primary shrink-0" />
           <span className="hidden sm:inline font-medium max-w-[110px] truncate">
             {user.name}
           </span>
-          <Badge
-            variant={user.role === "admin" ? "info" : "outline"}
-            className="text-[10px] px-2 py-0.5 font-mono uppercase hidden md:inline-flex"
-          >
-            {user.role}
-          </Badge>
-          <Settings className="h-3.5 w-3.5 text-muted-foreground ml-0.5 lg:hidden" />
+          <Settings className="h-3.5 w-3.5 text-muted-foreground lg:hidden" />
         </Link>
 
         <Button
@@ -226,18 +226,23 @@ export function Header({ user }: { user: SafeUser }) {
       {/* Mobile Navigation Drawer */}
       {mobileMenuOpen && (
         <div
-          className="fixed inset-0 z-50 lg:hidden bg-black/60 backdrop-blur-sm flex cc-animate-overlay"
+          className="fixed inset-0 z-[60] lg:hidden bg-black/60 backdrop-blur-[2px] flex cc-animate-overlay"
           onClick={(e) => {
             if (e.target === e.currentTarget) setMobileMenuOpen(false);
           }}
         >
-          <div className="w-72 max-w-[85vw] h-full bg-card border-r shadow-2xl flex flex-col">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Navigation menu"
+            className="w-72 max-w-[85vw] h-full bg-card border-r shadow-2xl flex flex-col"
+          >
             <div className="h-16 px-4 border-b flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2">
-                <div className="h-8 w-8 rounded-lg bg-gradient-to-tr from-[#6d5dfc] to-[#27c6a5] flex items-center justify-center text-white">
-                  <Sparkles className="h-4 w-4" />
+                <div className="h-8 w-8 rounded-xl bg-gradient-to-tr from-indigo-500 to-emerald-500 flex items-center justify-center text-white">
+                  <span className="font-extrabold text-sm leading-none">C</span>
                 </div>
-                <span className="font-bold text-base bg-gradient-to-r from-[#6d5dfc] to-[#27c6a5] bg-clip-text text-transparent">
+                <span className="font-extrabold text-base tracking-tight text-foreground">
                   CoreCapital
                 </span>
               </div>
@@ -256,7 +261,7 @@ export function Header({ user }: { user: SafeUser }) {
             <div className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
               {navItems.map((section) => (
                 <div key={section.title} className="space-y-1">
-                  <h4 className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground/70 px-3">
+                  <h4 className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70 px-3">
                     {section.title}
                   </h4>
                   <div className="space-y-0.5">
@@ -271,8 +276,8 @@ export function Header({ user }: { user: SafeUser }) {
                           className={cn(
                             "flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors",
                             isActive
-                              ? "bg-primary/10 text-primary border border-primary/20 font-semibold"
-                              : "border border-transparent text-muted-foreground hover:text-foreground hover:bg-muted/60"
+                              ? "bg-primary/10 text-primary font-semibold"
+                              : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
                           )}
                         >
                           <Icon className="h-4 w-4 shrink-0" />

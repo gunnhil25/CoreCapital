@@ -2,7 +2,6 @@
 
 import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Sparkles } from "lucide-react";
 import { Sidebar } from "@/components/navigation/sidebar";
 import { Header } from "@/components/navigation/header";
 import { MobileNav } from "@/components/navigation/mobile-nav";
@@ -49,15 +48,15 @@ export function AppShell({ initialized, user, children }: AppShellProps) {
   if (!initialized || !user || isAuthRoute) {
     return (
       <div className="min-h-screen w-full bg-background text-foreground flex flex-col items-center justify-center gap-3 p-4">
-        <div className="h-12 w-12 rounded-2xl bg-gradient-to-tr from-[#6d5dfc] to-[#27c6a5] flex items-center justify-center text-white shadow-lg shadow-[#6d5dfc]/25 animate-pulse">
-          <Sparkles className="h-6 w-6" />
+        <div className="h-11 w-11 rounded-2xl bg-gradient-to-tr from-indigo-500 to-emerald-500 flex items-center justify-center text-white shadow-lg shadow-indigo-500/20">
+          <span className="font-extrabold text-lg leading-none">C</span>
         </div>
-        <p className="text-xs font-mono text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           {!initialized
-            ? "Initializing CoreCapital Setup Wizard..."
+            ? "Preparing CoreCapital setup..."
             : !user
-            ? "Redirecting to CoreCapital Sign In..."
-            : "Loading CoreCapital Cockpit..."}
+            ? "Redirecting to sign in..."
+            : "Loading CoreCapital..."}
         </p>
       </div>
     );
