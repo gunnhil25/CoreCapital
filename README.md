@@ -12,15 +12,13 @@ The fastest way to deploy **CoreCapital** on a server or Proxmox LXC is by pulli
 
 ```bash
 # 1. Clone this repository
-git clone https://github.com/gunnhil25/CoreCapital.git
-cd CoreCapital
+git clone https://github.com/gunnhil25/CoreCapital.git && cd CoreCapital
 
 # 2. (Optional) Customize database passwords, auth secrets, or port in .env
 cp .env.example .env
 
 # 3. Pull the latest images and start the stack
-docker compose pull
-docker compose up -d
+docker compose pull && docker compose up -d
 ```
 
 > **Note for private repositories:** If the GitHub repository or GHCR package is private, authenticate Docker once with a GitHub Personal Access Token (`read:packages` scope):
