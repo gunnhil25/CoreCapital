@@ -1,6 +1,6 @@
 # 🌌 CoreCapital — Personal Budget & Financial Analytics Engine
 
-> Production-grade personal budget and financial analytics web application (**CoreCapital**) featuring an **Immutable Ledger System**, automated Australian bank statement ingestion with smart rule suggestions, **ATO Tax Return Tracking** (FY 2024-25+), **First Home Super Saver (FHSS)** tracking, **Defence Home Ownership Assistance Scheme (DHOAS)** subsidy tier progression, **DHA Rent Allowance** calculator, and **Subscription Creep Monitoring**.
+> Self-hosted personal finance and analytics web application (**CoreCapital**) featuring **Net Worth tracking (Assets vs. Liabilities)**, **Account-to-Account Transfers**, an **Immutable Ledger**, Australian bank CSV statement import with **drag-and-drop, dry-run preview, and one-click batch undo**, **period-scoped budgets & nested sub-caps**, **full recurring subscriptions & cash flow forecasting**, **ATO Tax Return Tracking** (FY 2024-25+), **Property & Deposit Goal Modeling** (Stamp Duty, FHSS, DHOAS), and a **DHA Rent Allowance** calculator.
 
 Built with **Next.js 15 (Node.js 22 standalone)**, **PostgreSQL 16**, and **Drizzle ORM**, fully containerized with **Docker** and automatically built & published to GitHub Container Registry (`ghcr.io/gunnhil25/corecapital:latest`) via GitHub Actions.
 
@@ -164,34 +164,36 @@ Financial data is audit-grade. Hard SQL `DELETE` operations on transactions and 
 * **Split Transactions**: A single transaction can be split across multiple categories (e.g. $150 supermarket receipt into $100 Groceries and $50 Household Supplies), verified to the exact cent (`numeric(12, 2)`).
 * **SHA-256 Deduplication**: Every imported bank record computes a hash over `accountId + date + amount + rawDescription` to block duplicate imports.
 
-### 2. Secure Server Actions & Brute-Force Protection
+### 2. Secure Server Actions, Brute-Force Protection & Fail-Closed Production DB
 All database mutations occur exclusively via Next.js Server Actions (`"use server"`). No database connection strings or raw SQL queries leak to the client.
-* **Login Rate Limiting**: `src/lib/rate-limit.ts` applies per-`(IP, email)` and per-`IP` sliding-window throttling to `loginAction` (configurable via `LOGIN_RATE_LIMIT_*` env vars) with dummy-hash timing protection.
+* **Fail-Closed Production Persistence**: In strict production mode (`NODE_ENV=production` without `CORECAPITAL_USE_IN_MEMORY=true`), database outages throw explicit errors instead of silently falling back to volatile memory.
+* **Login Rate Limiting**: `src/lib/rate-limit.ts` applies per-`(IP, email)`, global per-`email`, and per-`IP` sliding-window throttling to `loginAction` (configurable via `LOGIN_RATE_LIMIT_*` env vars) with dummy-hash timing protection.
+* **Shared-Browser Safe Offline Sync**: Signing out clears local IndexedDB snapshots/outbox and PWA caches automatically.
 
 ### 3. Modular Repository Layer & Scalability
 * **Domain Store Modules (`src/lib/store/`)**: Data access is split into focused, acyclic repositories (`types`, `db-lifecycle`, `memory`, `users-repo`, `accounts-categories-repo`, `ledger-repo`, `rules-repo`, `budgets-planning-repo`, `tax-repo`, `backups-sync-repo`) re-exported from the thin `src/lib/store.ts` barrel.
-* **Keyset Cursor Pagination & SQL Budget Aggregation**: `/transactions` supports composite `(date, created_at, id)` cursor pagination with SQL `WHERE` pushdown (`0005_scalability_indexes`), while budgets aggregate net debits directly in PostgreSQL via `SUM ... GROUP BY` with optional current-period (`weekly` / `monthly` / `yearly`) windowing.
+* **Keyset Cursor Pagination & SQL Budget Aggregation**: `/transactions` supports composite `(date, created_at, id)` cursor pagination with SQL `WHERE` pushdown (`0005_scalability_indexes`, idempotent `CREATE INDEX IF NOT EXISTS`), while budgets aggregate net category spend (`debit - credit`, excluding transfers and reversals) directly in PostgreSQL via `SUM ... GROUP BY` and default to `current_period` windowing.
 
-### 4. Mobile-First Responsiveness
-Dual-navigation architecture:
-* Pinned desktop sidebar with live host/ledger telemetry.
-* Fixed mobile bottom bar with quick touch action button for mobile receipt capture and instant transaction logging.
+### 4. Lightweight, Zero-Idle-CPU Modern UI
+* **Zero Idle Timers or Loops**: Eliminated continuous background polling/ticking intervals and infinite idle animations.
+* **GPU-Composited Motion**: Page entrances, tab switches, modal pops, and progress bar fills animate strictly on `transform` and `opacity` with full `prefers-reduced-motion: reduce` support.
+* **No Compositing Bloat**: Removed `background-attachment: fixed` body gradients and per-card `backdrop-blur` layers for smooth scrolling across desktop and mobile devices.
+* **Accessible Navigation & Dialogs**: Responsive desktop sidebar + mobile drawer + safe-area-aware bottom bar (`z-40`), with Escape-closable `z-[60]` modals and reusable empty states.
 
 ---
 
 ## 📦 Core Feature Modules
 
-### 1. Statement Ingestion, Hierarchy & Classification
-* **CSV Parsing Engine**: Supports Commonwealth Bank (CBA), Macquarie Bank, ANZ, NAB, and generic CSV statements.
-* **Auto-Classification Rules & Smart Suggestions**: Priority-ordered matching engine (`contains`, `exact`, `ilike`, `starts_with`, `regex`) with **Smart Rule Suggestions** (100+ Australian merchant signatures, user history inference, and recurring cadence detection) plus **Learn-on-Edit** one-click rule creation when manually categorizing transactions.
-* **2-Level Sub-Category Hierarchy & Nested Budget Sub-Caps**: Manage parent and child categories with drag-and-drop reordering, same-type category merge/retirement, parent-to-child donut chart drilldown, and nested soft budget sub-caps without double-counting totals.
-* **Open Banking & OCR Stubs**:
-  * `/api/webhooks/open-banking`: HMAC-verified CDR webhook hook for Basiq/Frollo.
-  * `/api/receipts/ocr`: Mobile receipt image parser extracting merchant, date, total, and suggested line-item splits.
+### 1. Statement Import, Net Worth, Transfers & Classification
+* **Net Worth & Account Management (`/accounts`)**: Defaults to your Accounts overview showing **Net Worth**, Liquid Cash, Investments & Super, and Credit & Loans (debt), with auditable balance-change logging, archiving, and a 2-level Category & Sub-Category hierarchy with drag-and-drop sorting and same-type category merge/retirement.
+* **Account-to-Account Transfers & Date-Range Filters (`/transactions`)**: Record paired transfers between any two accounts (excluded from income/expense/savings-rate distortion), filter by period presets (`All Time`, `This Month`, `Last Month`, `This FY`, `Custom` date range), view queued offline entries, and inspect exact-cent split transactions and immutable audit history.
+* **CSV Parsing Engine (`/ingest`)**: Supports Commonwealth Bank (CBA), Macquarie Bank, ANZ, NAB, and generic CSV exports with `+`/parentheses/`CR`/`DR` amount parsing, same-day identical purchase disambiguation, real **drag-and-drop**, **dry-run preview**, atomic PostgreSQL batch commits, and **one-click batch undo**.
+* **Auto-Classification Rules & Smart Suggestions (`/rules`)**: Priority-ordered matching engine (`contains`, `exact`, `ilike`, `starts_with`, `regex`) with **Smart Rule Suggestions** (100+ Australian merchant signatures, user history inference, and recurring cadence detection) plus **Learn-on-Edit** one-click rule creation.
+* **Open Banking Webhook**: `/api/webhooks/open-banking` (HMAC-verified CDR webhook hook; requires an explicit non-default `OPEN_BANKING_WEBHOOK_SECRET` in production).
 
 ### 2. Subscriptions & Cash Flow
-* **Subscription Creep Monitor**: Isolates recurring drains and calculates **true annualized costs** (e.g. $19.95/wk = $1,037.40/yr) to flag micro-charge creep.
-* **Cash Flow Forecasting**: 30-day and 90-day balance trajectories simulating scheduled ADF paydays, rent, and subscriptions to identify low-water marks.
+* **Subscriptions & Recurring (`/subscriptions`)**: Full create/edit/pause/delete lifecycle with merchant, category, start/next billing date, notes, **one-click Log Payment** (posts to the ledger and advances the next billing date), true annualized cost calculation, and dynamic top-expense insight.
+* **Cash Flow Forecasting (`/cash-flow`)**: 30-day and 90-day balance trajectories simulating scheduled income, editable recurring/one-off expenses, and active subscriptions (respecting start dates and leap years).
 
 ### 3. Long-Term Property, DHA Rent Allowance & Scheme Modeling
 * **Property Goal Modeling**: Real-time deposit runway, Australian state & territory stamp duty calculators (plus custom locations), and monthly savings requirements.
@@ -205,13 +207,13 @@ Dual-navigation architecture:
 * **Server Snapshots & Multi-Format Exports**: On-server JSON snapshots stored in `/app/data/backups` (with Restore/Download/Delete), full `corecapital-v1` JSON workspace backup & restore (Replace or Merge), CSV exports (`transactions`, `ledger`, `accounts`, `budgets`, `subscriptions`, `cashflow`), and printable HTML/PDF or Markdown financial reports.
 
 ### 5. Australian ATO Tax Return Tracker (`/tax`)
-* **Stage 3 Resident Tax Engine (FY 2024-25+)**: Live tax estimator with gross income override, PAYG withheld, franking credits, FITO offset, and full or partial-year (0–365 days) Medicare Levy exemptions.
-* **Deductions (`D1`–`D12`) & Calculators**: Tag ledger expenses directly with work-use % apportionment, **Home Office calculator** (`$0.70/hr` FY24-25+ fixed rate & actual cost), **Uniform/Protective Laundry calculator** (`$1.00` / `$0.50` per load with `$150` ATO written-records alert), and **FHSS `D12` personal super linkage**.
-* **Asset Depreciation & Tax-Pack Exports**: Multi-year capital equipment schedules (`> $300`) supporting Diminishing Value and Prime Cost methods, plus grouped ATO CSV exports and printable myTax HTML summary packs.
+* **Stage 3 Resident Tax Engine (FY 2024-25+)**: Live tax estimator using income-only ledger totals (excluding transfers and expense refunds) or gross income override, PAYG withheld, franking credits, non-refundable **FITO offset cap** (ATO Div 770), and full or partial-year (0–365 days) Medicare Levy exemptions.
+* **Deductions (`D1`–`D12`) & Calculators**: Searchable quick-tag expense selector with work-use % apportionment, **Home Office calculator** (`$0.70/hr` FY24-25+ fixed rate & actual cost), **Uniform/Protective Laundry calculator** (`$1.00` / `$0.50` per load with `$150` ATO written-records alert), and **FHSS `D12` personal super linkage**.
+* **Editable Asset Depreciation & Tax-Pack Exports**: Multi-year capital equipment schedules supporting Diminishing Value, Prime Cost, and immediate 100% write-off for low-cost assets ($\le \$300$), plus grouped ATO CSV exports and printable myTax HTML summary packs.
 
-### 6. Dashboards & Investigation
-* **Cockpit Dashboard**: High-level financial KPIs, monthly inflow vs outflow charts, category spending donut distribution, and budget pacing gauges.
-* **Investigation View**: Interactive data table with sorting, severity filters, and anomaly flags for budget overshoots and unclassified transactions.
+### 6. Overview Dashboard & Budget Investigation
+* **Financial Overview (`/`)**: Displays **Net Worth** (assets vs. debt), **Liquid Cash**, **Net Cash Flow** (excluding internal transfers), **Savings Rate**, live ledger-only monthly inflow vs. outflow bars, interactive category-to-subcategory spending drilldown, property goal progress, and period-scoped budget pacing gauges.
+* **Budgets & Spending Alerts (`/budgets`)**: Defaults to `current_period` scoping with live `All Ledger` toggle, nested soft sub-caps without double-counting, synced anomaly alerts, and filterable investigation table.
 
 ---
 
