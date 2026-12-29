@@ -24,7 +24,124 @@ export interface ImportCsvResult {
   duplicateCount?: number;
   unclassifiedCount?: number;
   suggestions?: RuleSuggestion[];
+  batches?: Awaited<ReturnType<typeof store.getBatches>>;
   error?: string;
+}
+
+export interface PreviewCsvResult {
+  success: boolean;
+  totalRows?: number;
+  newRowsCount?: number;
+  duplicateCount?: number;
+  totalInflow?: number;
+  totalOutflow?: number;
+  sampleRows?: Array<{
+    date: string;
+    amount: number;
+    cleanDescription: string;
+    isDuplicate: boolean;
+  }>;
+  error?: string;
+}
+
+/**
+ * Dry-run CSV statement preview without writing anything to the ledger.
+ */
+export async function previewBankStatementCsvAction(
+  formData: FormData
+): Promise<PreviewCsvResult> {
+  try {
+    const file = formData.get("file") as File | null;
+    const accountId = formData.get("accountId") as string | null;
+    const bankFormat = (formData.get("bankFormat") as SupportedBankFormat) || "auto";
+
+    if (!file || !accountId) {
+      return { success: false, error: "Select a file and destination account to preview." };
+    }
+
+    const fileBuffer = Buffer.from(await file.arrayBuffer());
+    const csvContent = fileBuffer.toString("utf-8");
+    const parsedRows = parseBankStatementCsv(csvContent, accountId, bankFormat);
+    if (parsedRows.length === 0) {
+      return { success: false, error: "No valid transaction rows found in this CSV." };
+    }
+
+    let duplicateCount = 0;
+    let totalInflow = 0;
+    let totalOutflow = 0;
+    const sampleRows: NonNullable<PreviewCsvResult["sampleRows"]> = [];
+
+    for (let i = 0; i < parsedRows.length; i++) {
+      const row = parsedRows[i];
+      const isDuplicate = await store.hasDeduplicationHash(row.deduplicationHash);
+      if (isDuplicate) {
+        duplicateCount++;
+      } else if (row.amount > 0) {
+        totalInflow += row.amount;
+      } else {
+        totalOutflow += Math.abs(row.amount);
+      }
+      if (i < 5) {
+        sampleRows.push({
+          date: row.date,
+          amount: row.amount,
+          cleanDescription: row.cleanDescription,
+          isDuplicate,
+        });
+      }
+    }
+
+    return {
+      success: true,
+      totalRows: parsedRows.length,
+      newRowsCount: parsedRows.length - duplicateCount,
+      duplicateCount,
+      totalInflow: Math.round(totalInflow * 100) / 100,
+      totalOutflow: Math.round(totalOutflow * 100) / 100,
+      sampleRows,
+    };
+  } catch (error: any) {
+    return { success: false, error: error?.message || "Failed to preview CSV file." };
+  }
+}
+
+export async function reverseImportBatchAction(batchId: string): Promise<{
+  success: boolean;
+  reversedCount?: number;
+  batches?: Awaited<ReturnType<typeof store.getBatches>>;
+  error?: string;
+}> {
+  try {
+    const userId = await store.getVerifiedSessionUserId();
+    if (!userId) return { success: false, error: "Authentication required." };
+    if (!batchId) return { success: false, error: "Batch ID is required." };
+
+    const allTxs = await store.getTransactions();
+    const batchTxs = allTxs.filter(
+      (t) => t.importBatchId === batchId && t.status === "posted" && !t.isReversal
+    );
+    if (batchTxs.length === 0) {
+      return { success: false, error: "No active posted transactions remain in this import batch." };
+    }
+
+    const { reverseTransactionAction } = await import("@/actions/transactions");
+    let reversedCount = 0;
+    for (const tx of batchTxs) {
+      const res = await reverseTransactionAction(tx.id, `Reversed CSV import batch ${batchId.slice(0, 8)}`);
+      if (res.success) reversedCount += 1;
+    }
+
+    await store.markImportBatchReversed(batchId);
+    revalidatePath("/ingest");
+    revalidatePath("/transactions");
+    revalidatePath("/budgets");
+    revalidatePath("/");
+
+    const batches = await store.getBatches();
+    return { success: true, reversedCount, batches };
+  } catch (error: any) {
+    return { success: false, error: error?.message || "Failed to reverse import batch." };
+  }
 }
 
 /**
@@ -160,9 +277,10 @@ export async function importBankStatementCsvAction(formData: FormData): Promise<
     revalidatePath("/tax");
     revalidatePath("/");
 
-    const [updatedTransactions, updatedRules] = await Promise.all([
+    const [updatedTransactions, updatedRules, updatedBatches] = await Promise.all([
       store.getTransactions(),
       store.getRules(),
+      store.getBatches(),
     ]);
     const suggestions = generateRuleSuggestions({
       transactions: updatedTransactions,
@@ -180,6 +298,7 @@ export async function importBankStatementCsvAction(formData: FormData): Promise<
       duplicateCount,
       unclassifiedCount,
       suggestions,
+      batches: updatedBatches,
     };
   } catch (error: any) {
     return { success: false, error: error?.message || "Failed to process bank statement." };

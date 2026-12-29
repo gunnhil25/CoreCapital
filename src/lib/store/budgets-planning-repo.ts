@@ -964,6 +964,8 @@ export const budgetsPlanningRepo = {
       startDate: string;
       nextBillingDate: string;
       categoryName?: string;
+      categoryId?: string;
+      notes?: string;
     },
     explicitUserId?: string
   ): Promise<SubscriptionItem> => {
@@ -974,9 +976,9 @@ export const budgetsPlanningRepo = {
     const id = crypto.randomUUID();
     const annualized = calculateAnnualizedSubscriptionCost(input.amount, input.billingCycle);
     const cats = await getCategories(userId);
-    const matchedCat = cats.find(
-      (c) => c.name === (input.categoryName || "Subscriptions & SaaS")
-    );
+    const matchedCat =
+      (input.categoryId ? cats.find((c) => c.id === input.categoryId) : undefined) ||
+      cats.find((c) => c.name === (input.categoryName || "Subscriptions & SaaS"));
 
     const newSub: SubscriptionItem = {
       id,
@@ -992,6 +994,7 @@ export const budgetsPlanningRepo = {
       categoryName: matchedCat?.name || input.categoryName || "Subscriptions & SaaS",
       categoryColor: matchedCat?.color || "#ec4899",
       isActive: true,
+      notes: input.notes?.trim() || undefined,
     };
 
     if (await isDbReady()) {
@@ -1007,12 +1010,117 @@ export const budgetsPlanningRepo = {
         startDate: newSub.startDate,
         nextBillingDate: newSub.nextBillingDate,
         isActive: true,
+        notes: newSub.notes || null,
       });
     } else {
       inMemorySubscriptions.push(newSub);
     }
 
     return newSub;
+  },
+
+  updateSubscription: async (
+    id: string,
+    input: {
+      name: string;
+      merchant?: string;
+      amount: number;
+      billingCycle: "weekly" | "fortnightly" | "monthly" | "quarterly" | "annually";
+      startDate: string;
+      nextBillingDate: string;
+      categoryId?: string | null;
+      notes?: string | null;
+    },
+    explicitUserId?: string
+  ): Promise<SubscriptionItem | null> => {
+    const userId = await resolveActiveUserId(explicitUserId);
+    if (!userId) {
+      throw new Error("Authentication required.");
+    }
+    const annualized = calculateAnnualizedSubscriptionCost(input.amount, input.billingCycle);
+    const cats = await getCategories(userId);
+    const matchedCat = input.categoryId
+      ? cats.find((c) => c.id === input.categoryId || toUuid(c.id) === toUuid(input.categoryId!))
+      : undefined;
+
+    if (await isDbReady()) {
+      const [updated] = await db
+        .update(subscriptions)
+        .set({
+          name: input.name.trim(),
+          merchant: input.merchant?.trim() || input.name.trim(),
+          amount: input.amount.toFixed(2),
+          billingCycle: input.billingCycle,
+          annualizedAmount: annualized.toFixed(2),
+          startDate: input.startDate,
+          nextBillingDate: input.nextBillingDate,
+          categoryId: matchedCat ? toUuid(matchedCat.id) : null,
+          notes: input.notes?.trim() || null,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(subscriptions.id, toUuid(id)),
+            eq(subscriptions.userId, toUuid(userId))
+          )
+        )
+        .returning();
+
+      if (!updated) return null;
+      return {
+        id: updated.id,
+        userId: updated.userId,
+        name: updated.name,
+        merchant: updated.merchant || undefined,
+        amount: parseFloat(updated.amount),
+        billingCycle: updated.billingCycle as SubscriptionItem["billingCycle"],
+        annualizedAmount: parseFloat(updated.annualizedAmount),
+        startDate: updated.startDate,
+        nextBillingDate: updated.nextBillingDate,
+        categoryId: updated.categoryId || undefined,
+        categoryName: matchedCat?.name || "Subscriptions & SaaS",
+        categoryColor: matchedCat?.color || "#ec4899",
+        isActive: updated.isActive,
+        notes: updated.notes || undefined,
+      };
+    }
+
+    const sub = inMemorySubscriptions.find((s) => s.id === id && s.userId === userId);
+    if (!sub) return null;
+    sub.name = input.name.trim();
+    sub.merchant = input.merchant?.trim() || input.name.trim();
+    sub.amount = input.amount;
+    sub.billingCycle = input.billingCycle;
+    sub.annualizedAmount = annualized;
+    sub.startDate = input.startDate;
+    sub.nextBillingDate = input.nextBillingDate;
+    sub.categoryId = matchedCat?.id;
+    sub.categoryName = matchedCat?.name || "Subscriptions & SaaS";
+    sub.categoryColor = matchedCat?.color || "#ec4899";
+    sub.notes = input.notes?.trim() || undefined;
+    return { ...sub };
+  },
+
+  deleteSubscription: async (id: string, explicitUserId?: string): Promise<void> => {
+    const userId = await resolveActiveUserId(explicitUserId);
+    if (!userId) {
+      throw new Error("Authentication required.");
+    }
+    if (await isDbReady()) {
+      await db
+        .delete(subscriptions)
+        .where(
+          and(
+            eq(subscriptions.id, toUuid(id)),
+            eq(subscriptions.userId, toUuid(userId))
+          )
+        );
+      return;
+    }
+    const idx = inMemorySubscriptions.findIndex((s) => s.id === id && s.userId === userId);
+    if (idx !== -1) {
+      inMemorySubscriptions.splice(idx, 1);
+    }
   },
 
   toggleSubscription: async (
@@ -1189,6 +1297,84 @@ export const budgetsPlanningRepo = {
     }
 
     return newItem;
+  },
+
+  updateCashFlowScheduledItem: async (
+    id: string,
+    input: {
+      accountId?: string;
+      name: string;
+      type: "income" | "expense";
+      amount: number;
+      frequency: CashFlowFrequency;
+      nextOccurrenceDate: string;
+      endDate?: string | null;
+    },
+    explicitUserId?: string
+  ): Promise<CashFlowScheduledItemRecord | null> => {
+    const userId = await resolveActiveUserId(explicitUserId);
+    if (!userId) {
+      throw new Error("Authentication required.");
+    }
+
+    const userAccounts = await getAccounts(userId);
+    const matchedAccount =
+      (input.accountId ? userAccounts.find((a) => a.id === input.accountId) : undefined) ||
+      userAccounts[0];
+    if (!matchedAccount) {
+      throw new Error("No active account found.");
+    }
+
+    const roundedAmount = Math.round(input.amount * 100) / 100;
+    if (await isDbReady()) {
+      const [updated] = await db
+        .update(cashFlowScheduledItems)
+        .set({
+          accountId: toUuid(matchedAccount.id),
+          name: input.name.trim(),
+          type: input.type,
+          amount: roundedAmount.toFixed(2),
+          frequency: input.frequency,
+          nextOccurrenceDate: input.nextOccurrenceDate,
+          endDate: input.endDate ?? null,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(cashFlowScheduledItems.id, toUuid(id)),
+            eq(cashFlowScheduledItems.userId, toUuid(userId))
+          )
+        )
+        .returning();
+
+      if (!updated) return null;
+      return {
+        id: updated.id,
+        userId: updated.userId,
+        accountId: updated.accountId,
+        accountName: matchedAccount.name,
+        name: updated.name,
+        type: updated.type === "income" ? "income" : "expense",
+        amount: parseFloat(updated.amount) || 0,
+        frequency: updated.frequency as CashFlowFrequency,
+        startDate: updated.startDate,
+        endDate: updated.endDate ?? null,
+        nextOccurrenceDate: updated.nextOccurrenceDate,
+        isActive: updated.isActive,
+      };
+    }
+
+    const item = inMemoryCashFlowItems.find((i) => i.id === id && i.userId === userId);
+    if (!item) return null;
+    item.accountId = matchedAccount.id;
+    item.accountName = matchedAccount.name;
+    item.name = input.name.trim();
+    item.type = input.type;
+    item.amount = roundedAmount;
+    item.frequency = input.frequency;
+    item.nextOccurrenceDate = input.nextOccurrenceDate;
+    item.endDate = input.endDate ?? null;
+    return { ...item };
   },
 
   toggleCashFlowScheduledItem: async (

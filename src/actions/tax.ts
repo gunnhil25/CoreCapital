@@ -515,6 +515,55 @@ export async function createTaxAssetAction(
   }
 }
 
+export async function updateTaxAssetAction(
+  assetId: string,
+  input: CreateTaxAssetInput
+): Promise<{ success: boolean; error?: string; asset?: TaxAssetRecord }> {
+  try {
+    if (!assetId) {
+      return { success: false, error: "Asset ID is required." };
+    }
+    if (!input.description?.trim()) {
+      return { success: false, error: "Asset description is required." };
+    }
+    if (!isValidIsoDate(input.purchaseDate)) {
+      return { success: false, error: "Valid purchase date (YYYY-MM-DD) is required." };
+    }
+    if (!Number.isFinite(input.cost) || input.cost <= 0) {
+      return { success: false, error: "Asset cost must be greater than $0." };
+    }
+    if (!Number.isFinite(input.effectiveLifeYears) || input.effectiveLifeYears <= 0) {
+      return { success: false, error: "Effective life (years) must be greater than 0." };
+    }
+
+    const financialYear = getFinancialYear(input.purchaseDate);
+    const asset = await store.updateTaxAsset(assetId, {
+      purchaseDate: input.purchaseDate,
+      financialYear,
+      cost: Math.round(input.cost * 100) / 100,
+      effectiveLifeYears: Math.round(input.effectiveLifeYears * 100) / 100,
+      method: input.method === "primeCost" ? "primeCost" : "diminishing",
+      workUsePercent: Math.max(
+        0,
+        Math.min(100, Number.isFinite(input.workUsePercent) ? input.workUsePercent : 100)
+      ),
+      description: input.description.trim(),
+      notes: input.notes?.trim() || null,
+    });
+    if (!asset) {
+      return { success: false, error: "Asset not found." };
+    }
+
+    revalidatePath("/tax");
+    return { success: true, asset };
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Failed to update depreciating asset.",
+    };
+  }
+}
+
 export async function deleteTaxAssetAction(
   assetId: string
 ): Promise<{ success: boolean; error?: string }> {

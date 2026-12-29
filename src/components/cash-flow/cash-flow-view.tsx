@@ -9,6 +9,7 @@ import {
   Calendar,
   Clock,
   Pause,
+  Pencil,
   Play,
   Plus,
   Trash2,
@@ -32,9 +33,11 @@ import {
   CashFlowDataPoint,
   CashFlowFrequency,
   CashFlowPageData,
+  CashFlowScheduledItemRecord,
   createCashFlowItemAction,
   deleteCashFlowItemAction,
   toggleCashFlowItemAction,
+  updateCashFlowItemAction,
 } from "@/actions/cash-flow";
 
 interface CashFlowViewProps {
@@ -66,8 +69,9 @@ export function CashFlowView({ initialData }: CashFlowViewProps) {
   const [mounted, setMounted] = useState(false);
   const [isPending, startTransition] = useTransition();
 
-  // Add Scheduled Item Modal State
+  // Add / Edit Scheduled Item Modal State
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [editingItem, setEditingItem] = useState<CashFlowScheduledItemRecord | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [itemName, setItemName] = useState("");
   const [itemType, setItemType] = useState<"income" | "expense">("income");
@@ -90,10 +94,28 @@ export function CashFlowView({ initialData }: CashFlowViewProps) {
 
   const openModal = (presetType?: "income" | "expense") => {
     setFormError(null);
+    setEditingItem(null);
+    setItemName("");
+    setItemAmount("");
+    setItemEndDate("");
     if (presetType) setItemType(presetType);
     if (!itemAccountId && data.accounts[0]?.id) {
       setItemAccountId(data.accounts[0].id);
     }
+    setItemNextDate(getTodayIso());
+    setIsAddModalOpen(true);
+  };
+
+  const openEditModal = (item: CashFlowScheduledItemRecord) => {
+    setFormError(null);
+    setEditingItem(item);
+    setItemName(item.name);
+    setItemType(item.type);
+    setItemAmount(item.amount.toFixed(2));
+    setItemFrequency(item.frequency);
+    setItemAccountId(item.accountId);
+    setItemNextDate(item.nextOccurrenceDate);
+    setItemEndDate(item.endDate || "");
     setIsAddModalOpen(true);
   };
 
@@ -112,23 +134,35 @@ export function CashFlowView({ initialData }: CashFlowViewProps) {
     }
 
     startTransition(async () => {
-      const res = await createCashFlowItemAction({
-        accountId: itemAccountId || undefined,
-        name: itemName,
-        type: itemType,
-        amount: amt,
-        frequency: itemFrequency,
-        nextOccurrenceDate: itemNextDate,
-        endDate: itemEndDate.trim() || null,
-      });
+      const res = editingItem
+        ? await updateCashFlowItemAction({
+            id: editingItem.id,
+            accountId: itemAccountId || undefined,
+            name: itemName,
+            type: itemType,
+            amount: amt,
+            frequency: itemFrequency,
+            nextOccurrenceDate: itemNextDate,
+            endDate: itemEndDate.trim() || null,
+          })
+        : await createCashFlowItemAction({
+            accountId: itemAccountId || undefined,
+            name: itemName,
+            type: itemType,
+            amount: amt,
+            frequency: itemFrequency,
+            nextOccurrenceDate: itemNextDate,
+            endDate: itemEndDate.trim() || null,
+          });
 
       if (!res.success || !res.data) {
-        setFormError(res.error || "Failed to add scheduled cash flow item.");
+        setFormError(res.error || "Failed to save scheduled cash flow item.");
         return;
       }
 
       setData(res.data);
       setIsAddModalOpen(false);
+      setEditingItem(null);
       setItemName("");
       setItemAmount("");
       setItemEndDate("");
@@ -519,6 +553,18 @@ export function CashFlowView({ initialData }: CashFlowViewProps) {
                         {item.type === "income" ? "+" : "-"}
                         {fmt(item.amount)}
                       </span>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                        title="Edit scheduled item"
+                        aria-label="Edit scheduled item"
+                        disabled={isPending}
+                        onClick={() => openEditModal(item)}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
                       <Button
                         type="button"
                         variant="ghost"

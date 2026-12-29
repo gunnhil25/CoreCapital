@@ -12,8 +12,8 @@ export default async function BudgetsPage() {
   if (!user) redirect("/login");
 
   const [budgets, anomalies, categories] = await Promise.all([
-    getBudgetsAction(),
-    getSpendingAnomaliesAction(),
+    getBudgetsAction({ scope: "current_period" }),
+    getSpendingAnomaliesAction({ scope: "current_period" }),
     getCategoriesAction(),
   ]);
 

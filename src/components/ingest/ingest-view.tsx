@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   UploadCloud,
@@ -10,7 +10,7 @@ import {
   History,
   Sparkles,
   ArrowRight,
-  ShieldCheck,
+  RotateCcw,
   Wand2,
   Plus,
   X,
@@ -27,7 +27,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { importBankStatementCsvAction, ImportCsvResult } from "@/actions/csv-parser";
+import {
+  importBankStatementCsvAction,
+  previewBankStatementCsvAction,
+  reverseImportBatchAction,
+  type ImportCsvResult,
+  type PreviewCsvResult,
+} from "@/actions/csv-parser";
 import {
   acceptBulkRuleSuggestionsAction,
   acceptRuleSuggestionAction,
@@ -75,8 +81,11 @@ export function IngestView({
   const [selectedAccountId, setSelectedAccountId] = useState(accounts[0]?.id || "");
   const [bankFormat, setBankFormat] = useState("auto");
   const [file, setFile] = useState<File | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [preview, setPreview] = useState<PreviewCsvResult | null>(null);
   const [isPending, startTransition] = useTransition();
   const [importResult, setImportResult] = useState<ImportCsvResult | null>(null);
+  const [batchFeedback, setBatchFeedback] = useState<string | null>(null);
   const [suggestions, setSuggestions] = useState<RuleSuggestion[]>(initialSuggestions);
   const [selectedCats, setSelectedCats] = useState<Record<string, string>>({});
   const [dismissedIds, setDismissedIds] = useState<string[]>([]);
@@ -101,6 +110,50 @@ export function IngestView({
     setBankFormat("commbank");
   };
 
+  useEffect(() => {
+    if (!file || !selectedAccountId) {
+      setPreview(null);
+      return;
+    }
+    let cancelled = false;
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("accountId", selectedAccountId);
+    fd.append("bankFormat", bankFormat);
+    void previewBankStatementCsvAction(fd).then((res) => {
+      if (!cancelled) setPreview(res);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [file, selectedAccountId, bankFormat]);
+
+  const handleDropFile = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    const dropped = e.dataTransfer.files?.[0];
+    if (dropped && (dropped.name.toLowerCase().endsWith(".csv") || dropped.type.includes("csv"))) {
+      setFile(dropped);
+    }
+  };
+
+  const handleUndoBatch = (batchId: string) => {
+    setBatchFeedback(null);
+    startTransition(async () => {
+      const res = await reverseImportBatchAction(batchId);
+      if (res.success && res.batches) {
+        setBatches(res.batches);
+        setBatchFeedback(
+          `Reversed ${res.reversedCount ?? 0} transaction${res.reversedCount === 1 ? "" : "s"} from batch.`
+        );
+        router.refresh();
+      } else {
+        setBatchFeedback(res.error || "Could not reverse batch.");
+      }
+    });
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!file || !selectedAccountId) return;
@@ -117,25 +170,15 @@ export function IngestView({
       const res = await importBankStatementCsvAction(formData);
       setImportResult(res);
       if (res.success) {
-        setBatches((prev) => [
-          {
-            id: res.batchId || `batch-${Date.now()}`,
-            fileName: res.fileName || file.name,
-            fileHash: "sha256-verified",
-            bankFormat,
-            totalRows: res.totalRows || 0,
-            importedRows: res.importedCount || 0,
-            duplicateRows: res.duplicateCount || 0,
-            status: "completed",
-            importedAt: new Date().toISOString(),
-          },
-          ...prev,
-        ]);
+        if (res.batches) {
+          setBatches(res.batches);
+        }
         if (res.suggestions && res.suggestions.length > 0) {
           setSuggestions(res.suggestions);
           setDismissedIds([]);
         }
         setFile(null);
+        setPreview(null);
         router.refresh();
       }
     });
@@ -268,7 +311,29 @@ export function IngestView({
               </div>
 
               {/* Drag & Drop File Zone */}
-              <div className="border-2 border-dashed border-border rounded-xl p-6 text-center hover:bg-muted/20 transition-colors">
+              <div
+                onDragEnter={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setIsDragging(true);
+                }}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setIsDragging(true);
+                }}
+                onDragLeave={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setIsDragging(false);
+                }}
+                onDrop={handleDropFile}
+                className={`border-2 border-dashed rounded-xl p-6 text-center transition-colors ${
+                  isDragging
+                    ? "border-primary bg-primary/10"
+                    : "border-border hover:bg-muted/20"
+                }`}
+              >
                 <input
                   type="file"
                   id="csv-file-input"
@@ -331,36 +396,70 @@ export function IngestView({
           </CardContent>
         </Card>
 
-        {/* Ingestion Engine Features Info */}
+        {/* Live Dry-Run Preview Card */}
         <Card className="border-border/60">
           <CardHeader>
             <CardTitle className="text-base flex items-center gap-2">
-              <ShieldCheck className="h-5 w-5 text-emerald-500" />
-              Ingestion Guardrails
+              <FileText className="h-4 w-4 text-primary" />
+              Import Preview
             </CardTitle>
             <CardDescription>
-              Built-in deduplication & rule evaluation
+              Dry-run check before committing to your ledger
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4 text-xs text-muted-foreground">
-            <div className="space-y-1">
-              <p className="font-semibold text-foreground">SHA-256 Deduplication</p>
-              <p>
-                Every imported row generates a unique hash based on account, execution date, numeric amount, and raw description. Duplicate imports are skipped.
+          <CardContent className="space-y-3 text-xs">
+            {!file ? (
+              <p className="text-muted-foreground leading-relaxed">
+                Drop or select a CSV file to inspect detected rows, duplicates, and inflows/outflows before importing.
               </p>
-            </div>
-            <div className="space-y-1">
-              <p className="font-semibold text-foreground">Automatic Categorization</p>
-              <p>
-                Transactions are immediately matched against active <code className="text-foreground">classification_rules</code> (regex, ilike, contains) to tag categories without manual effort.
-              </p>
-            </div>
-            <div className="space-y-1">
-              <p className="font-semibold text-foreground">Immutable Ledger</p>
-              <p>
-                Imported entries are recorded as immutable financial events. Any mistaken import can be neutralized with atomic reversals.
-              </p>
-            </div>
+            ) : !preview ? (
+              <p className="text-muted-foreground">Parsing statement preview...</p>
+            ) : !preview.success ? (
+              <p className="text-destructive">{preview.error}</p>
+            ) : (
+              <>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="rounded-lg border bg-muted/30 p-2.5">
+                    <span className="text-[10px] text-muted-foreground block">New Rows</span>
+                    <span className="text-sm font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+                      {preview.newRowsCount} / {preview.totalRows}
+                    </span>
+                  </div>
+                  <div className="rounded-lg border bg-muted/30 p-2.5">
+                    <span className="text-[10px] text-muted-foreground block">Duplicates Skipped</span>
+                    <span className="text-sm font-bold tabular-nums text-amber-600 dark:text-amber-400">
+                      {preview.duplicateCount}
+                    </span>
+                  </div>
+                </div>
+                <div className="space-y-1.5 divide-y border-t pt-2">
+                  {(preview.sampleRows || []).map((row, idx) => (
+                    <div
+                      key={`${row.date}-${idx}`}
+                      className={`pt-1.5 first:pt-0 flex items-center justify-between gap-2 ${
+                        row.isDuplicate ? "opacity-50 line-through" : ""
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className="font-medium truncate">{row.cleanDescription}</p>
+                        <p className="text-[10px] text-muted-foreground tabular-nums">
+                          {formatDate(row.date)}
+                        </p>
+                      </div>
+                      <span
+                        className={`tabular-nums font-semibold shrink-0 ${
+                          row.amount >= 0
+                            ? "text-emerald-600 dark:text-emerald-400"
+                            : "text-rose-600 dark:text-rose-400"
+                        }`}
+                      >
+                        {row.amount >= 0 ? `+$${row.amount.toFixed(2)}` : `-$${Math.abs(row.amount).toFixed(2)}`}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
           </CardContent>
         </Card>
       </div>
@@ -560,39 +659,74 @@ export function IngestView({
                 <TableHead className="text-center">Total Rows</TableHead>
                 <TableHead className="text-center">Imported</TableHead>
                 <TableHead className="text-center">Duplicates</TableHead>
-                <TableHead className="text-right">Status</TableHead>
+                <TableHead className="text-right">Status &amp; Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {batches.map((batch) => (
-                <TableRow key={batch.id}>
-                  <TableCell className="font-mono text-xs whitespace-nowrap">
-                    {formatDate(batch.importedAt)}
-                  </TableCell>
-                  <TableCell className="font-medium text-xs">
-                    {batch.fileName}
-                  </TableCell>
-                  <TableCell className="uppercase text-[11px] font-mono text-muted-foreground">
-                    {batch.bankFormat}
-                  </TableCell>
-                  <TableCell className="text-center font-mono text-xs">
-                    {batch.totalRows}
-                  </TableCell>
-                  <TableCell className="text-center font-mono text-xs text-emerald-600 dark:text-emerald-400 font-bold">
-                    {batch.importedRows}
-                  </TableCell>
-                  <TableCell className="text-center font-mono text-xs text-amber-600 dark:text-amber-400">
-                    {batch.duplicateRows}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <Badge variant="success" className="text-[10px] px-2 py-0.5 font-mono">
-                      {batch.status.toUpperCase()}
-                    </Badge>
+              {batches.length === 0 ? (
+                <TableRow>
+                  <TableCell
+                    colSpan={7}
+                    className="h-24 text-center text-xs text-muted-foreground"
+                  >
+                    No statements imported yet. Upload a CSV above to get started.
                   </TableCell>
                 </TableRow>
-              ))}
+              ) : (
+                batches.map((batch) => (
+                  <TableRow key={batch.id}>
+                    <TableCell className="tabular-nums text-xs whitespace-nowrap">
+                      {formatDate(batch.importedAt)}
+                    </TableCell>
+                    <TableCell className="font-medium text-xs">
+                      {batch.fileName}
+                    </TableCell>
+                    <TableCell className="uppercase text-[11px] font-mono text-muted-foreground">
+                      {batch.bankFormat}
+                    </TableCell>
+                    <TableCell className="text-center tabular-nums text-xs">
+                      {batch.totalRows}
+                    </TableCell>
+                    <TableCell className="text-center tabular-nums text-xs text-emerald-600 dark:text-emerald-400 font-bold">
+                      {batch.importedRows}
+                    </TableCell>
+                    <TableCell className="text-center tabular-nums text-xs text-amber-600 dark:text-amber-400">
+                      {batch.duplicateRows}
+                    </TableCell>
+                    <TableCell className="text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-2">
+                        <Badge
+                          variant={batch.status === "reversed" ? "secondary" : "success"}
+                          className="text-[10px] px-2 py-0.5 font-mono"
+                        >
+                          {batch.status.toUpperCase()}
+                        </Badge>
+                        {batch.status === "completed" && batch.importedRows > 0 && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            disabled={isPending}
+                            onClick={() => handleUndoBatch(batch.id)}
+                            className="h-7 px-2 text-[11px] text-muted-foreground hover:text-destructive gap-1"
+                            title="Reverse all active transactions from this import batch"
+                          >
+                            <RotateCcw className="h-3 w-3" />
+                            Undo
+                          </Button>
+                        )}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
             </TableBody>
           </Table>
+          {batchFeedback && (
+            <div className="p-3 border-t text-xs text-muted-foreground bg-muted/20">
+              {batchFeedback}
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>

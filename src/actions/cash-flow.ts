@@ -414,10 +414,82 @@ export async function createCashFlowItemAction(input: {
   }
 }
 
+export async function updateCashFlowItemAction(input: {
+  id: string;
+  accountId?: string;
+  name: string;
+  type: "income" | "expense";
+  amount: number;
+  frequency: CashFlowFrequency;
+  nextOccurrenceDate: string;
+  endDate?: string | null;
+}): Promise<{
+  success: boolean;
+  error?: string;
+  item?: CashFlowScheduledItemRecord;
+  data?: CashFlowPageData;
+}> {
+  const name = input.name.trim();
+  if (!input.id) {
+    return { success: false, error: "Scheduled item ID is required." };
+  }
+  if (!name) {
+    return { success: false, error: "Please enter a name for the scheduled item." };
+  }
+  if (input.type !== "income" && input.type !== "expense") {
+    return { success: false, error: "Item type must be income or expense." };
+  }
+  if (!Number.isFinite(input.amount) || input.amount <= 0) {
+    return { success: false, error: "Amount must be greater than zero." };
+  }
+  if (!VALID_FREQUENCIES.has(input.frequency)) {
+    return { success: false, error: "Please choose a valid frequency." };
+  }
+  if (!isValidIsoDate(input.nextOccurrenceDate)) {
+    return {
+      success: false,
+      error: "Please enter a valid next occurrence date (YYYY-MM-DD).",
+    };
+  }
+  const cleanEndDate = input.endDate?.trim() || null;
+  if (cleanEndDate && (!isValidIsoDate(cleanEndDate) || cleanEndDate < input.nextOccurrenceDate)) {
+    return {
+      success: false,
+      error: "End date must be valid and on or after the next occurrence date.",
+    };
+  }
+  try {
+    const item = await store.updateCashFlowScheduledItem(input.id, {
+      accountId: input.accountId,
+      name,
+      type: input.type,
+      amount: input.amount,
+      frequency: input.frequency,
+      nextOccurrenceDate: input.nextOccurrenceDate,
+      endDate: cleanEndDate,
+    });
+    if (!item) {
+      return { success: false, error: "Scheduled item not found." };
+    }
+    revalidatePath("/cash-flow");
+    revalidatePath("/");
+    const data = await getCashFlowPageDataAction();
+    return { success: true, item, data };
+  } catch (error) {
+    return {
+      success: false,
+      error:
+        error instanceof Error ? error.message : "Failed to update scheduled cash flow item.",
+    };
+  }
+}
+
 export async function toggleCashFlowItemAction(
   id: string,
   isActive: boolean
-): Promise<{ success: boolean; data?: CashFlowPageData }> {
+): Promise<{ success: boolean; error?: string; data?: CashFlowPageData }> {
+  const userId = await store.getVerifiedSessionUserId();
+  if (!userId) return { success: false, error: "Authentication required." };
   await store.toggleCashFlowScheduledItem(id, isActive);
   revalidatePath("/cash-flow");
   revalidatePath("/");
@@ -428,7 +500,9 @@ export async function toggleCashFlowItemAction(
 
 export async function deleteCashFlowItemAction(
   id: string
-): Promise<{ success: boolean; data?: CashFlowPageData }> {
+): Promise<{ success: boolean; error?: string; data?: CashFlowPageData }> {
+  const userId = await store.getVerifiedSessionUserId();
+  if (!userId) return { success: false, error: "Authentication required." };
   await store.deleteCashFlowScheduledItem(id);
   revalidatePath("/cash-flow");
   revalidatePath("/");

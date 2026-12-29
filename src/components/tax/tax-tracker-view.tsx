@@ -12,6 +12,7 @@ import {
   FileText,
   Home,
   Laptop,
+  Pencil,
   Plus,
   Printer,
   Save,
@@ -41,6 +42,7 @@ import {
   getTaxWorkspaceDataAction,
   saveTaxProfileAction,
   tagTransactionForTaxAction,
+  updateTaxAssetAction,
   type TaxWorkspaceData,
 } from "@/actions/tax";
 import {
@@ -108,13 +110,15 @@ export function TaxTrackerView({ initialData }: TaxTrackerViewProps) {
   );
 
   // Quick-tag expense state
+  const [quickTagSearch, setQuickTagSearch] = useState("");
   const [quickTagTxId, setQuickTagTxId] = useState(
     initialData.candidateExpenses[0]?.id || ""
   );
   const [quickTagCategory, setQuickTagCategory] = useState<AtoDeductionCategory>("D5");
   const [quickTagWorkPct, setQuickTagWorkPct] = useState("100");
 
-  // New Asset state
+  // New / Edit Asset state
+  const [editingAssetId, setEditingAssetId] = useState<string | null>(null);
   const [assetDescription, setAssetDescription] = useState("");
   const [assetPurchaseDate, setAssetPurchaseDate] = useState(() => {
     const startYear = parseInt(initialData.financialYear.split("-")[0], 10);
@@ -258,7 +262,7 @@ export function TaxTrackerView({ initialData }: TaxTrackerViewProps) {
     setStatusMessage(null);
     startTransition(async () => {
       const parsedAssetWorkPct = parseFloat(assetWorkPct);
-      const res = await createTaxAssetAction({
+      const payload = {
         purchaseDate: assetPurchaseDate,
         cost: parseFloat(assetCost) || 0,
         effectiveLifeYears: parseFloat(assetLifeYears) || 1,
@@ -266,23 +270,40 @@ export function TaxTrackerView({ initialData }: TaxTrackerViewProps) {
         workUsePercent: Number.isFinite(parsedAssetWorkPct) ? parsedAssetWorkPct : 100,
         description: assetDescription,
         notes: assetNotes,
-      });
+      };
+      const res = editingAssetId
+        ? await updateTaxAssetAction(editingAssetId, payload)
+        : await createTaxAssetAction(payload);
       if (res.success) {
+        setEditingAssetId(null);
         setAssetDescription("");
         setAssetCost("");
         setAssetNotes("");
         await refreshWorkspace(data.financialYear);
         setStatusMessage({
           type: "success",
-          text: "Added depreciating asset and updated FY tax summary.",
+          text: editingAssetId
+            ? "Updated depreciating asset and recalculated FY tax summary."
+            : "Added depreciating asset and updated FY tax summary.",
         });
       } else {
         setStatusMessage({
           type: "error",
-          text: res.error || "Failed to add asset.",
+          text: res.error || "Failed to save asset.",
         });
       }
     });
+  };
+
+  const handleStartEditAsset = (asset: TaxWorkspaceData["assets"][number]) => {
+    setEditingAssetId(asset.id);
+    setAssetDescription(asset.description);
+    setAssetPurchaseDate(asset.purchaseDate);
+    setAssetCost(String(asset.cost));
+    setAssetLifeYears(String(asset.effectiveLifeYears));
+    setAssetMethod(asset.method);
+    setAssetWorkPct(String(asset.workUsePercent));
+    setAssetNotes(asset.notes || "");
   };
 
   const handleDeleteAsset = (assetId: string) => {
@@ -1009,16 +1030,31 @@ export function TaxTrackerView({ initialData }: TaxTrackerViewProps) {
                 <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
                   <div className="md:col-span-5 space-y-1">
                     <Label className="text-xs">Expense Transaction</Label>
+                    <Input
+                      placeholder="Filter expenses by merchant or description..."
+                      value={quickTagSearch}
+                      onChange={(e) => setQuickTagSearch(e.target.value)}
+                      className="h-8 text-xs mb-1"
+                    />
                     <select
                       value={quickTagTxId}
                       onChange={(e) => setQuickTagTxId(e.target.value)}
                       className={SELECT_CLS}
                     >
-                      {data.candidateExpenses.map((tx) => (
-                        <option key={tx.id} value={tx.id}>
-                          {tx.date} • {tx.cleanDescription} ({fmt(Math.abs(parseFloat(tx.amount)))})
-                        </option>
-                      ))}
+                      {data.candidateExpenses
+                        .filter((tx) => {
+                          if (!quickTagSearch.trim()) return true;
+                          const q = quickTagSearch.trim().toLowerCase();
+                          return (
+                            tx.cleanDescription.toLowerCase().includes(q) ||
+                            (tx.merchant || "").toLowerCase().includes(q)
+                          );
+                        })
+                        .map((tx) => (
+                          <option key={tx.id} value={tx.id}>
+                            {tx.date} • {tx.cleanDescription} ({fmt(Math.abs(parseFloat(tx.amount)))})
+                          </option>
+                        ))}
                     </select>
                   </div>
                   <div className="md:col-span-4 space-y-1">
@@ -1254,15 +1290,31 @@ export function TaxTrackerView({ initialData }: TaxTrackerViewProps) {
                     className="h-9 text-xs"
                   />
                 </div>
-                <div className="lg:col-span-2">
+                <div className="lg:col-span-2 flex gap-1.5">
                   <Button
                     type="submit"
                     disabled={isPending}
-                    className="w-full h-9 gap-1.5"
+                    className="flex-1 h-9 gap-1.5"
                   >
                     <Plus className="h-4 w-4" />
-                    Add Asset
+                    {editingAssetId ? "Save Asset" : "Add Asset"}
                   </Button>
+                  {editingAssetId && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-9 px-2.5 text-xs"
+                      onClick={() => {
+                        setEditingAssetId(null);
+                        setAssetDescription("");
+                        setAssetCost("");
+                        setAssetNotes("");
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                  )}
                 </div>
               </form>
             </CardContent>
@@ -1346,6 +1398,17 @@ export function TaxTrackerView({ initialData }: TaxTrackerViewProps) {
                               {dep ? fmt(dep.claimableAmount) : fmt(0)}
                             </TableCell>
                             <TableCell className="text-right whitespace-nowrap">
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleStartEditAsset(asset)}
+                                className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
+                                title="Edit asset"
+                                aria-label={`Edit ${asset.description}`}
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </Button>
                               <Button
                                 type="button"
                                 variant="ghost"

@@ -1171,4 +1171,28 @@ export const ledgerRepo = {
       }
     );
   },
+
+  markImportBatchReversed: async (
+    batchId: string,
+    explicitUserId?: string
+  ): Promise<void> => {
+    const userId = await resolveActiveUserId(explicitUserId);
+    if (!userId) return;
+    if (await isDbReady()) {
+      await db
+        .update(importBatches)
+        .set({ status: "reversed" })
+        .where(
+          and(
+            eq(importBatches.id, toUuid(batchId)),
+            eq(importBatches.userId, toUuid(userId))
+          )
+        );
+      return;
+    }
+    const batch = inMemoryBatches.find((b) => b.id === batchId && b.userId === userId);
+    if (batch) {
+      batch.status = "reversed";
+    }
+  },
 };

@@ -53,6 +53,8 @@ export interface PropertyGoalData {
   monthsUntilTarget: number;
   isTargetDatePast: boolean;
   requiredMonthlySavingsRate: number;
+  projectedCapitalAtTarget: number;
+  projectedSurplusOrShortfall: number;
   notes: string | null;
 }
 
@@ -201,6 +203,11 @@ export async function getPropertyGoalModelAction(): Promise<PropertyGoalModelRes
   const isTargetDatePast = rawMonths <= 0;
   const monthsUntilTarget = Math.max(1, rawMonths);
   const requiredMonthlySavingsRate = Math.round(netGap / monthsUntilTarget);
+  const projectedCapitalAtTarget =
+    Math.round(
+      (totalCapitalReady + Math.max(0, goalConfig.monthlySavingsPace) * monthsUntilTarget) * 100
+    ) / 100;
+  const projectedSurplusOrShortfall = Math.round(projectedCapitalAtTarget - totalRequiredCash);
 
   const locationLabel = getLocationDisplayLabel(
     goalConfig.locationCode,
@@ -248,6 +255,8 @@ export async function getPropertyGoalModelAction(): Promise<PropertyGoalModelRes
       monthsUntilTarget,
       isTargetDatePast,
       requiredMonthlySavingsRate,
+      projectedCapitalAtTarget,
+      projectedSurplusOrShortfall,
       notes: goalConfig.notes ?? null,
     },
     liveLiquidAccountSavings,

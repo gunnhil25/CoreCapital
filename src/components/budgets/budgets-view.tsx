@@ -40,6 +40,7 @@ import {
   createBudgetAction,
   deleteBudgetAction,
   getBudgetsAction,
+  getSpendingAnomaliesAction,
   updateBudgetAction,
 } from "@/actions/budgets";
 
@@ -57,6 +58,7 @@ interface BudgetsViewProps {
   categories: Array<{
     id: string;
     name: string;
+    type?: string;
     color: string;
     parentId?: string | null;
     sortOrder?: number;
@@ -89,7 +91,8 @@ export function BudgetsView({
   }, [orderedCategories]);
 
   const [budgets, setBudgets] = useState(initialBudgets);
-  const [periodScope, setPeriodScope] = useState<BudgetPeriodScope>("all");
+  const [anomaliesList, setAnomaliesList] = useState(anomalies);
+  const [periodScope, setPeriodScope] = useState<BudgetPeriodScope>("current_period");
   const [activeTab, setActiveTab] = useState("budgets");
   const [isPending, startTransition] = useTransition();
   const [feedback, setFeedback] = useState<{
@@ -119,7 +122,7 @@ export function BudgetsView({
   );
   const { groups: budgetGroups, totalCap, totalSpent, overallPct } = budgetSummary;
 
-  const filteredAnomalies = anomalies
+  const filteredAnomalies = anomaliesList
     .filter((a) => {
       if (severityFilter !== "all" && a.severity !== severityFilter) return false;
       if (anomalySearch.trim()) {
@@ -183,7 +186,10 @@ export function BudgetsView({
     if (subCapParentId) {
       return childCategoriesByParent.get(subCapParentId) || [];
     }
-    return orderedCategories;
+    const expenseOnly = orderedCategories.filter(
+      (c) => c.type !== "income" && c.type !== "transfer"
+    );
+    return expenseOnly.length > 0 ? expenseOnly : orderedCategories;
   }, [
     budgetModalMode,
     editingBudget,
@@ -298,8 +304,12 @@ export function BudgetsView({
     if (nextScope === periodScope) return;
     setPeriodScope(nextScope);
     startTransition(async () => {
-      const fresh = await getBudgetsAction({ scope: nextScope });
-      setBudgets(fresh);
+      const [freshBudgets, freshAnomalies] = await Promise.all([
+        getBudgetsAction({ scope: nextScope }),
+        getSpendingAnomaliesAction({ scope: nextScope }),
+      ]);
+      setBudgets(freshBudgets);
+      setAnomaliesList(freshAnomalies);
     });
   };
 

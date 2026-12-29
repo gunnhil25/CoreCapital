@@ -335,6 +335,60 @@ export const taxRepo = {
     return record;
   },
 
+  updateTaxAsset: async (
+    id: string,
+    updates: Omit<TaxAssetRecord, "id" | "userId">,
+    explicitUserId?: string
+  ): Promise<TaxAssetRecord | null> => {
+    const userId = await resolveActiveUserId(explicitUserId);
+    if (!userId) {
+      throw new Error("Authentication required.");
+    }
+
+    if (await isDbReady()) {
+      const [updated] = await db
+        .update(taxAssets)
+        .set({
+          purchaseDate: updates.purchaseDate,
+          financialYear: updates.financialYear,
+          cost: updates.cost.toFixed(2),
+          effectiveLifeYears: updates.effectiveLifeYears.toFixed(2),
+          method: updates.method,
+          workUsePercent: updates.workUsePercent.toFixed(2),
+          description: updates.description,
+          notes: updates.notes || null,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(taxAssets.id, toUuid(id)), eq(taxAssets.userId, toUuid(userId))))
+        .returning();
+      if (!updated) return null;
+      return {
+        id: updated.id,
+        userId: updated.userId,
+        purchaseDate: updated.purchaseDate,
+        financialYear: updated.financialYear,
+        cost: parseFloat(updated.cost),
+        effectiveLifeYears: parseFloat(updated.effectiveLifeYears),
+        method: updated.method === "primeCost" ? "primeCost" : "diminishing",
+        workUsePercent: parseFloat(updated.workUsePercent),
+        description: updated.description,
+        notes: updated.notes,
+      };
+    }
+
+    const asset = inMemoryTaxAssets.find((a) => a.id === id && a.userId === userId);
+    if (!asset) return null;
+    asset.purchaseDate = updates.purchaseDate;
+    asset.financialYear = updates.financialYear;
+    asset.cost = updates.cost;
+    asset.effectiveLifeYears = updates.effectiveLifeYears;
+    asset.method = updates.method;
+    asset.workUsePercent = updates.workUsePercent;
+    asset.description = updates.description;
+    asset.notes = updates.notes || null;
+    return { ...asset };
+  },
+
   deleteTaxAsset: async (id: string, explicitUserId?: string): Promise<void> => {
     const userId = await resolveActiveUserId(explicitUserId);
     if (!userId) {
