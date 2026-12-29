@@ -10,17 +10,17 @@ Built with **Next.js 15 (Node.js 22 standalone)**, **PostgreSQL 16**, and **Driz
 
 The fastest way to deploy **CoreCapital** on a server or Proxmox LXC is by pulling the prebuilt image from GitHub Container Registry:
 
-# 1. Clone this repository
+1. Clone this repository
 ```bash
 git clone https://github.com/gunnhil25/CoreCapital.git && cd CoreCapital
 ```
 
-# 2. (Optional) Customize database passwords, auth secrets, or port in .env
+2. (Optional) Customize database passwords, auth secrets, or port in .env
 ```bash
 cp .env.example .env
 ```
 
-# 3. Pull the latest images and start the stack
+3. Pull the latest images and start the stack
 ```bash
 docker compose pull && docker compose up -d
 ```
