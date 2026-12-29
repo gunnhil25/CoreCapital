@@ -3,11 +3,13 @@ import { headers } from "next/headers";
 const DEFAULT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 const DEFAULT_MAX_ATTEMPTS = 5;
 const DEFAULT_MAX_IP_ATTEMPTS = 15;
+const DEFAULT_MAX_EMAIL_ATTEMPTS = 12;
 const MAX_TRACKED_KEYS = 5000;
 
 interface LoginRateLimiterState {
   pairFailures: Map<string, number[]>;
   ipFailures: Map<string, number[]>;
+  emailFailures: Map<string, number[]>;
 }
 
 const globalForRateLimit = globalThis as typeof globalThis & {
@@ -19,6 +21,7 @@ const state: LoginRateLimiterState =
   (globalForRateLimit.__coreCapitalLoginRateLimiter = {
     pairFailures: new Map<string, number[]>(),
     ipFailures: new Map<string, number[]>(),
+    emailFailures: new Map<string, number[]>(),
   });
 
 let testClientIpOverride: string | undefined = undefined;
@@ -41,6 +44,11 @@ function getRateLimitConfig() {
     maxIpAttempts: parsePositiveInt(
       process.env.LOGIN_RATE_LIMIT_MAX_IP_ATTEMPTS,
       DEFAULT_MAX_IP_ATTEMPTS,
+      1
+    ),
+    maxEmailAttempts: parsePositiveInt(
+      process.env.LOGIN_RATE_LIMIT_MAX_PER_EMAIL,
+      DEFAULT_MAX_EMAIL_ATTEMPTS,
       1
     ),
   };
@@ -122,14 +130,20 @@ export function checkLoginRateLimit(params: {
   ip?: string;
   nowMs?: number;
 }): { allowed: true } | { allowed: false; retryAfterSeconds: number; reason: "account" | "ip" } {
-  const { windowMs, maxAttempts, maxIpAttempts } = getRateLimitConfig();
+  const { windowMs, maxAttempts, maxIpAttempts, maxEmailAttempts } = getRateLimitConfig();
   const nowMs = params.nowMs ?? Date.now();
   const cutoffMs = nowMs - windowMs;
-  const { normalizedIp, pairKey } = normalizeEmailAndIp(params.email, params.ip);
+  const { normalizedEmail, normalizedIp, pairKey } = normalizeEmailAndIp(params.email, params.ip);
 
   const pairList = pruneKeyList(state.pairFailures, pairKey, cutoffMs);
   if (pairList.length >= maxAttempts) {
     const retryAfterSeconds = Math.max(1, Math.ceil((pairList[0] + windowMs - nowMs) / 1000));
+    return { allowed: false, retryAfterSeconds, reason: "account" };
+  }
+
+  const emailList = pruneKeyList(state.emailFailures, normalizedEmail, cutoffMs);
+  if (emailList.length >= maxEmailAttempts) {
+    const retryAfterSeconds = Math.max(1, Math.ceil((emailList[0] + windowMs - nowMs) / 1000));
     return { allowed: false, retryAfterSeconds, reason: "account" };
   }
 
@@ -150,12 +164,17 @@ export function recordFailedLoginAttempt(params: {
   const { windowMs } = getRateLimitConfig();
   const nowMs = params.nowMs ?? Date.now();
   const cutoffMs = nowMs - windowMs;
-  const { normalizedIp, pairKey } = normalizeEmailAndIp(params.email, params.ip);
+  const { normalizedEmail, normalizedIp, pairKey } = normalizeEmailAndIp(params.email, params.ip);
 
   const pairList = pruneKeyList(state.pairFailures, pairKey, cutoffMs);
   pairList.push(nowMs);
   state.pairFailures.set(pairKey, pairList);
   enforceMapCapacity(state.pairFailures, cutoffMs);
+
+  const emailList = pruneKeyList(state.emailFailures, normalizedEmail, cutoffMs);
+  emailList.push(nowMs);
+  state.emailFailures.set(normalizedEmail, emailList);
+  enforceMapCapacity(state.emailFailures, cutoffMs);
 
   const ipList = pruneKeyList(state.ipFailures, normalizedIp, cutoffMs);
   ipList.push(nowMs);
@@ -167,12 +186,14 @@ export function clearLoginRateLimitOnSuccess(params: {
   email: string;
   ip?: string;
 }): void {
-  const { pairKey } = normalizeEmailAndIp(params.email, params.ip);
+  const { normalizedEmail, pairKey } = normalizeEmailAndIp(params.email, params.ip);
   state.pairFailures.delete(pairKey);
+  state.emailFailures.delete(normalizedEmail);
 }
 
 export function resetLoginRateLimiterForTest(): void {
   state.pairFailures.clear();
   state.ipFailures.clear();
+  state.emailFailures.clear();
   testClientIpOverride = undefined;
 }

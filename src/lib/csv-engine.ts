@@ -13,6 +13,13 @@ export interface ParsedCsvRow {
 
 export type SupportedBankFormat = "auto" | "commbank" | "macquarie" | "anz" | "nab" | "generic_csv";
 
+function formatLocalIsoDate(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
 /**
  * Normalizes an Australian or ISO date string (DD/MM/YYYY, YYYY-MM-DD, DD-MM-YYYY) to YYYY-MM-DD
  */
@@ -42,10 +49,10 @@ export function normalizeDate(dateStr: string): string {
 
   const parsed = new Date(trimmed);
   if (!isNaN(parsed.getTime())) {
-    return parsed.toISOString().split("T")[0];
+    return formatLocalIsoDate(parsed);
   }
 
-  return new Date().toISOString().split("T")[0];
+  return formatLocalIsoDate(new Date());
 }
 
 /**
@@ -132,9 +139,28 @@ export function parseCsvTextToRows(csvText: string): string[][] {
 
 function parseNumericCell(cell?: string): number {
   if (!cell) return NaN;
-  const cleaned = cell.replace(/[$,\s]/g, "");
-  if (!/^-?\d+(\.\d+)?$/.test(cleaned)) return NaN;
-  return parseFloat(cleaned);
+  let cleaned = cell.replace(/[$,\s]/g, "").trim();
+  if (!cleaned) return NaN;
+
+  let sign = 1;
+
+  // Support accounting parentheses e.g. (124.50) -> -124.50
+  if (/^\(.+\)$/.test(cleaned)) {
+    sign = -1;
+    cleaned = cleaned.slice(1, -1).trim();
+  }
+
+  // Support trailing CR / DR markers e.g. 150.00 CR / 45.20 DR
+  if (/CR$/i.test(cleaned)) {
+    sign = 1;
+    cleaned = cleaned.slice(0, -2).trim();
+  } else if (/DR$/i.test(cleaned)) {
+    sign = -1;
+    cleaned = cleaned.slice(0, -2).trim();
+  }
+
+  if (!/^[+-]?\d+(\.\d+)?$/.test(cleaned)) return NaN;
+  return parseFloat(cleaned) * sign;
 }
 
 /**
@@ -165,7 +191,7 @@ export function parseBankStatementCsv(
   }
 
   // Check if first row is a header
-  const isHeader = /[a-zA-Z]/.test(rawRows[0][0]) && !/^\d{2}[/-]\d{2}/.test(rawRows[0][0]);
+  const isHeader = /[a-zA-Z]/.test(rawRows[0][0]) && !/^\d{1,4}[/.-]\d{1,2}/.test(rawRows[0][0]);
   const headerCols = isHeader ? rawRows[0].map((c) => c.trim().toLowerCase()) : [];
   const dataRows = isHeader ? rawRows.slice(1) : rawRows;
 
@@ -178,6 +204,7 @@ export function parseBankStatementCsv(
   const creditColIdx = headerCols.findIndex((h) => h === "credit" || h.includes("credit"));
 
   const parsedTransactions: ParsedCsvRow[] = [];
+  const occurrenceCounts = new Map<string, number>();
 
   for (const row of dataRows) {
     if (row.length < 2) continue;
@@ -228,7 +255,12 @@ export function parseBankStatementCsv(
       if (isNaN(amount) || amount === 0) continue;
 
       const { merchant, clean } = cleanMerchantName(description);
-      const deduplicationHash = computeDeduplicationHash(accountId, date, amount, description);
+      const tupleKey = `${date}|${amount.toFixed(2)}|${description.trim().toLowerCase()}`;
+      const occurrenceIdx = occurrenceCounts.get(tupleKey) ?? 0;
+      occurrenceCounts.set(tupleKey, occurrenceIdx + 1);
+      const hashDesc =
+        occurrenceIdx === 0 ? description : `${description} [occurrence:${occurrenceIdx + 1}]`;
+      const deduplicationHash = computeDeduplicationHash(accountId, date, amount, hashDesc);
 
       parsedTransactions.push({
         date,

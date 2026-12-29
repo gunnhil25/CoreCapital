@@ -39,8 +39,20 @@ export async function POST(request: NextRequest) {
     const signature =
       request.headers.get("x-basiq-signature") ||
       request.headers.get("x-cdr-signature");
-    const webhookSecret =
-      process.env.OPEN_BANKING_WEBHOOK_SECRET || "stub_secret_corecapital";
+    const envWebhookSecret = process.env.OPEN_BANKING_WEBHOOK_SECRET;
+    if (
+      process.env.NODE_ENV === "production" &&
+      process.env.CORECAPITAL_USE_IN_MEMORY !== "true" &&
+      (!envWebhookSecret ||
+        envWebhookSecret === "stub_secret_corecapital" ||
+        envWebhookSecret === "change_me_webhook_secret")
+    ) {
+      return NextResponse.json(
+        { error: "Open Banking webhook secret is not configured" },
+        { status: 503 }
+      );
+    }
+    const webhookSecret = envWebhookSecret || "stub_secret_corecapital";
 
     if (!verifyHmacSignature(rawBody, signature, webhookSecret)) {
       return NextResponse.json(
@@ -81,16 +93,33 @@ export async function POST(request: NextRequest) {
 
         let importedCount = 0;
         let duplicateCount = 0;
+        const distinctUsers = new Set(accounts.map((a) => a.userId));
+        const userContextCache = new Map<
+          string,
+          {
+            rules: Awaited<ReturnType<typeof store.getRules>>;
+            categories: Awaited<ReturnType<typeof store.getCategories>>;
+          }
+        >();
 
         for (const item of incomingList) {
-          const targetAccount =
-            accounts.find((a) => a.id === item.accountId) || accounts[0];
+          const targetAccount = item.accountId
+            ? accounts.find((a) => a.id === item.accountId)
+            : distinctUsers.size === 1
+            ? accounts[0]
+            : undefined;
           if (!targetAccount) continue;
 
-          const [rules, categories] = await Promise.all([
-            store.getRules(targetAccount.userId),
-            store.getCategories(targetAccount.userId),
-          ]);
+          let ctx = userContextCache.get(targetAccount.userId);
+          if (!ctx) {
+            const [rules, categories] = await Promise.all([
+              store.getRules(targetAccount.userId),
+              store.getCategories(targetAccount.userId),
+            ]);
+            ctx = { rules, categories };
+            userContextCache.set(targetAccount.userId, ctx);
+          }
+          const { rules, categories } = ctx;
 
           const amountNum = Number(item.amount);
           if (isNaN(amountNum) || amountNum === 0) continue;

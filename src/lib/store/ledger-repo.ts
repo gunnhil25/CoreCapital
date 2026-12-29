@@ -926,14 +926,20 @@ export const ledgerRepo = {
         .where(
           and(
             eq(transactions.deduplicationHash, hash),
-            eq(transactions.userId, toUuid(userId))
+            eq(transactions.userId, toUuid(userId)),
+            eq(transactions.status, "posted"),
+            eq(transactions.isReversal, false)
           )
         )
         .limit(1);
       return existing.length > 0;
     }
     return inMemoryTransactions.some(
-      (t) => t.deduplicationHash === hash && t.userId === userId
+      (t) =>
+        t.deduplicationHash === hash &&
+        t.userId === userId &&
+        t.status === "posted" &&
+        !t.isReversal
     );
   },
 
@@ -993,5 +999,64 @@ export const ledgerRepo = {
       return;
     }
     inMemoryBatches.unshift(batch);
+  },
+
+  commitCsvImportBatch: async (params: {
+    batch: ImportBatchItem;
+    transactionsToInsert: TransactionWithLedger[];
+  }): Promise<void> => {
+    const { batch, transactionsToInsert } = params;
+    if (await isDbReady()) {
+      await db.transaction(async (trx) => {
+        // Insert parent import_batches row FIRST to satisfy transactions.import_batch_id FK
+        await trx.insert(importBatches).values({
+          id: toUuid(batch.id),
+          userId: toUuid(batch.userId),
+          accountId: toUuid(batch.accountId),
+          fileName: batch.fileName,
+          fileHash: batch.fileHash,
+          bankFormat: batch.bankFormat,
+          totalRows: batch.totalRows,
+          importedRows: batch.importedRows,
+          duplicateRows: batch.duplicateRows,
+          status: batch.status,
+          importedAt: new Date(batch.importedAt),
+        });
+
+        for (const tx of transactionsToInsert) {
+          await insertDbTransactionWithLedger(trx, tx);
+        }
+
+        if (transactionsToInsert.length > 0) {
+          await trx.insert(auditLogs).values({
+            id: crypto.randomUUID(),
+            userId: toUuid(batch.userId),
+            entityType: "import_batch",
+            entityId: toUuid(batch.id),
+            action: "IMPORT",
+            reason: `Imported ${transactionsToInsert.length} transactions from ${batch.fileName}`,
+            timestamp: new Date(batch.importedAt),
+          });
+        }
+      });
+      return;
+    }
+
+    inMemoryBatches.unshift(batch);
+    for (const tx of transactionsToInsert) {
+      inMemoryTransactions.unshift(tx);
+      applyInMemoryAccountBalanceDelta(tx.userId, tx.accountId, tx.amount);
+    }
+    if (transactionsToInsert.length > 0) {
+      inMemoryAuditLogs.unshift({
+        id: crypto.randomUUID(),
+        userId: batch.userId,
+        entityType: "import_batch",
+        entityId: batch.id,
+        action: "IMPORT",
+        reason: `Imported ${transactionsToInsert.length} transactions from ${batch.fileName}`,
+        timestamp: batch.importedAt,
+      });
+    }
   },
 };

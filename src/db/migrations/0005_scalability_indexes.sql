@@ -1,2 +1,2 @@
-CREATE INDEX "ledger_tx_cat_entry_idx" ON "ledger_entries" USING btree ("transaction_id","category_id","entry_type","is_reversal");--> statement-breakpoint
-CREATE INDEX "transactions_user_date_created_idx" ON "transactions" USING btree ("user_id","date","created_at","id");
+CREATE INDEX IF NOT EXISTS "ledger_tx_cat_entry_idx" ON "ledger_entries" USING btree ("transaction_id","category_id","entry_type","is_reversal");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "transactions_user_date_created_idx" ON "transactions" USING btree ("user_id","date","created_at","id");

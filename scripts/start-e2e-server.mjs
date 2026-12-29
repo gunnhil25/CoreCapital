@@ -26,6 +26,13 @@ if (fs.existsSync(staticSrc)) {
   fs.cpSync(staticSrc, staticDest, { recursive: true, force: true });
 }
 
+const migrationsSrc = path.join(rootDir, "src", "db", "migrations");
+const migrationsDest = path.join(standaloneDir, "src", "db", "migrations");
+if (fs.existsSync(migrationsSrc)) {
+  fs.mkdirSync(path.dirname(migrationsDest), { recursive: true });
+  fs.cpSync(migrationsSrc, migrationsDest, { recursive: true, force: true });
+}
+
 process.env.NODE_ENV = "production";
 process.env.PORT = process.env.PORT || "4101";
 process.env.HOSTNAME = "127.0.0.1";

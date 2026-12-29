@@ -51,16 +51,12 @@ self.addEventListener("fetch", (event) => {
 
   if (url.pathname.startsWith("/api/")) return;
 
-  // Network-first for HTML navigations & Next.js static chunks so offline navigation opens cached pages
-  if (request.mode === "navigate" || url.pathname.startsWith("/_next/static/")) {
+  // Network-first for Next.js static chunks only (never cache authenticated HTML documents across sessions)
+  if (url.pathname.startsWith("/_next/static/")) {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          if (
-            response &&
-            response.status === 200 &&
-            (request.mode === "navigate" || url.pathname.startsWith("/_next/static/"))
-          ) {
+          if (response && response.status === 200) {
             const copy = response.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
           }
@@ -69,16 +65,7 @@ self.addEventListener("fetch", (event) => {
         .catch(async () => {
           const cached = await caches.match(request);
           if (cached) return cached;
-          if (request.mode === "navigate") {
-            const txCached = await caches.match("/transactions");
-            if (txCached) return txCached;
-            const rootCached = await caches.match("/");
-            if (rootCached) return rootCached;
-          }
-          return new Response("Offline — cached page unavailable", {
-            status: 200,
-            headers: { "Content-Type": "text/plain; charset=utf-8" },
-          });
+          return new Response("", { status: 504 });
         })
     );
     return;

@@ -64,9 +64,11 @@ export async function importBankStatementCsvAction(formData: FormData): Promise<
     let importedCount = 0;
     let duplicateCount = 0;
     let unclassifiedCount = 0;
+    const transactionsToInsert: TransactionWithLedger[] = [];
+    const ruleHitCounts = new Map<string, number>();
 
     for (const row of parsedRows) {
-      // Check deduplication hash
+      // Check deduplication hash against active posted entries
       if (await store.hasDeduplicationHash(row.deduplicationHash)) {
         duplicateCount++;
         continue;
@@ -79,7 +81,7 @@ export async function importBankStatementCsvAction(formData: FormData): Promise<
         : null;
 
       if (matchedRule) {
-        await store.incrementRuleMatchCount(matchedRule.id);
+        ruleHitCounts.set(matchedRule.id, (ruleHitCounts.get(matchedRule.id) || 0) + 1);
       } else {
         unclassifiedCount++;
       }
@@ -87,7 +89,7 @@ export async function importBankStatementCsvAction(formData: FormData): Promise<
       const txId = crypto.randomUUID();
       const ledgerEntryId = crypto.randomUUID();
 
-      const newTx: TransactionWithLedger = {
+      transactionsToInsert.push({
         id: txId,
         userId: account.userId,
         accountId: account.id,
@@ -122,26 +124,33 @@ export async function importBankStatementCsvAction(formData: FormData): Promise<
             sequenceIndex: 0,
           },
         ],
-      };
-
-      await store.addTransaction(newTx);
+      });
       importedCount++;
     }
 
-    // Save batch summary
-    await store.addImportBatch({
-      id: batchId,
-      userId: account.userId,
-      accountId: account.id,
-      fileName: file.name,
-      fileHash,
-      bankFormat,
-      totalRows: parsedRows.length,
-      importedRows: importedCount,
-      duplicateRows: duplicateCount,
-      status: "completed",
-      importedAt: new Date().toISOString(),
+    // Commit batch row FIRST and all transactions atomically inside a single DB transaction
+    await store.commitCsvImportBatch({
+      batch: {
+        id: batchId,
+        userId: account.userId,
+        accountId: account.id,
+        fileName: file.name,
+        fileHash,
+        bankFormat,
+        totalRows: parsedRows.length,
+        importedRows: importedCount,
+        duplicateRows: duplicateCount,
+        status: "completed",
+        importedAt: new Date().toISOString(),
+      },
+      transactionsToInsert,
     });
+
+    for (const [ruleId, hits] of ruleHitCounts.entries()) {
+      for (let i = 0; i < hits; i++) {
+        await store.incrementRuleMatchCount(ruleId);
+      }
+    }
 
     revalidatePath("/transactions");
     revalidatePath("/ingest");

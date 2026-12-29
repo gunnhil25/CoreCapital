@@ -49,10 +49,18 @@ export function buildPostgresClientConfig(
 
 // Configure postgres client for connection pooling in Next.js standalone environment
 const pgConfig = buildPostgresClientConfig(process.env);
+const globalForPg = globalThis as typeof globalThis & {
+  __corecapitalPgClient?: ReturnType<typeof postgres>;
+};
 const client =
-  pgConfig.mode === "options"
+  globalForPg.__corecapitalPgClient ??
+  (pgConfig.mode === "options"
     ? postgres(pgConfig.options)
-    : postgres(pgConfig.url, pgConfig.options);
+    : postgres(pgConfig.url, pgConfig.options));
+
+if (process.env.NODE_ENV !== "production") {
+  globalForPg.__corecapitalPgClient = client;
+}
 
 export const db = drizzle(client, { schema });
 export type Database = typeof db;

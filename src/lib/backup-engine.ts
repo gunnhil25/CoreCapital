@@ -813,6 +813,23 @@ export async function pushBackupToGoogleDrive(
   return { fileId: data.id || "uploaded" };
 }
 
+function isBlockedPrivateHostname(hostname: string): boolean {
+  const h = hostname.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  if (!h) return true;
+  if (h === "localhost" || h === "::1" || h === "0.0.0.0") return true;
+  if (h.endsWith(".local") || h.endsWith(".internal")) return true;
+  if (/^127\./.test(h)) return true;
+  if (/^169\.254\./.test(h)) return true;
+  if (/^10\./.test(h)) return true;
+  if (/^192\.168\./.test(h)) return true;
+  const m172 = h.match(/^172\.(\d{1,3})\./);
+  if (m172) {
+    const oct2 = Number.parseInt(m172[1], 10);
+    if (oct2 >= 16 && oct2 <= 31) return true;
+  }
+  return false;
+}
+
 export async function pushBackupToWebdav(
   webdavUrl: string,
   username: string | undefined,
@@ -823,6 +840,15 @@ export async function pushBackupToWebdav(
   const parsed = new URL(webdavUrl);
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
     throw new Error("WebDAV URL must use http:// or https://");
+  }
+  if (
+    process.env.NODE_ENV === "production" &&
+    process.env.ALLOW_PRIVATE_WEBDAV_URLS !== "true" &&
+    isBlockedPrivateHostname(parsed.hostname)
+  ) {
+    throw new Error(
+      "WebDAV URL cannot target localhost or private network addresses in production."
+    );
   }
   const base = webdavUrl.replace(/\/+$/, "");
   const targetUrl = `${base}/${filename}`;

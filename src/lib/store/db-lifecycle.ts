@@ -168,13 +168,36 @@ export async function ensureMigrated(): Promise<void> {
 }
 
 export async function isDbReady(): Promise<boolean> {
+  if (
+    process.env.CORECAPITAL_USE_IN_MEMORY === "true" ||
+    (process.env.NODE_ENV === "test" && !process.env.TEST_DATABASE_URL)
+  ) {
+    return false;
+  }
+
+  const isStrictProduction =
+    process.env.NODE_ENV === "production" &&
+    process.env.NEXT_PHASE !== "phase-production-build";
+
   const connected = await checkDbConnection();
-  if (!connected) return false;
+  if (!connected) {
+    if (isStrictProduction) {
+      throw new Error(
+        "PostgreSQL database is unavailable. Check database connectivity and retry."
+      );
+    }
+    return false;
+  }
   try {
     await ensureMigrated();
     return true;
   } catch (error) {
     console.error("[CoreCapital] Database migration check failed:", error);
+    if (isStrictProduction) {
+      throw new Error(
+        "PostgreSQL database migration failed. Check server logs before continuing."
+      );
+    }
     return false;
   }
 }

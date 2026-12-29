@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { useOfflineSync } from "@/components/pwa/offline-sync-provider";
+import { clearOfflineClientData } from "@/lib/offline-sync";
 import { navItems } from "@/components/navigation/sidebar";
 import { logoutAction, SafeUser } from "@/actions/auth";
 import { cn } from "@/lib/utils";
@@ -74,6 +75,7 @@ export function Header({ user }: { user: SafeUser }) {
 
   const handleLogout = () => {
     startTransition(async () => {
+      await clearOfflineClientData();
       await logoutAction();
       router.push("/login");
       router.refresh();
