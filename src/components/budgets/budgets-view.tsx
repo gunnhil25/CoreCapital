@@ -249,6 +249,8 @@ export function BudgetsView({
         setBudgets(res.budgets);
         setBudgetModalMode(null);
         setEditingBudget(null);
+        const freshAnomalies = await getSpendingAnomaliesAction({ scope: periodScope });
+        setAnomaliesList(freshAnomalies);
         setFeedback({
           type: "success",
           text: `Updated budget cap for "${cat?.name || editingBudget.categoryName}".`,
@@ -270,6 +272,8 @@ export function BudgetsView({
         setBudgets(res.budgets);
         setBudgetModalMode(null);
         setAllocatedAmount("");
+        const freshAnomalies = await getSpendingAnomaliesAction({ scope: periodScope });
+        setAnomaliesList(freshAnomalies);
         setFeedback({
           type: "success",
           text: `Saved budget cap for "${formatCategoryDisplayLabel(categoryId, categories)}".`,
@@ -291,6 +295,8 @@ export function BudgetsView({
       setDeleteTarget(null);
       if (res.success && res.budgets) {
         setBudgets(res.budgets);
+        const freshAnomalies = await getSpendingAnomaliesAction({ scope: periodScope });
+        setAnomaliesList(freshAnomalies);
         setFeedback({
           type: "success",
           text: `Removed budget cap for "${targetName}".`,

@@ -103,15 +103,16 @@ test.describe.serial("CoreCapital End-to-End UI Flows", () => {
     await page.locator("#setup-password").fill("TestPass123!");
     await page.locator("#setup-confirm").fill("TestPass123!");
     await page.getByRole("button", { name: /Load Demo Data/i }).click();
-    await page.getByRole("button", { name: /Complete Setup & Enter Cockpit/i }).click();
+    await page.getByRole("button", { name: /Complete Setup & Get Started/i }).click();
 
     await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByRole("heading", { name: "Financial Cockpit" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Financial Overview" })).toBeVisible();
+    await expect(page.getByText("Net Worth", { exact: true })).toBeVisible();
     await assertNoHorizontalOverflow(page, "/ (dark)");
 
-    // Header live local date + time check
+    // Header static local date check (zero idle 1Hz timer)
     const header = page.locator("header");
-    await expect(header).toContainText(/\d{1,2}:\d{2}:\d{2}/);
+    await expect(header).toContainText(/202\d/);
     await maybeCapture(page, "01-dashboard-dark.png");
 
     // Sidebar Light / Dark toggle persistence check
@@ -128,7 +129,7 @@ test.describe.serial("CoreCapital End-to-End UI Flows", () => {
     await maybeCapture(page, "02-dashboard-light.png");
 
     await page.reload();
-    await expect(page.getByRole("heading", { name: "Financial Cockpit" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Financial Overview" })).toBeVisible();
     await expect(
       page.evaluate(() => document.documentElement.classList.contains("dark"))
     ).resolves.toBe(false);
@@ -148,6 +149,12 @@ test.describe.serial("CoreCapital End-to-End UI Flows", () => {
     await expect(
       page.getByRole("heading", { name: "Accounts & Categories" })
     ).toBeVisible();
+    // /accounts now defaults to Accounts tab showing Net Worth
+    await expect(page.getByText("Net Worth", { exact: true })).toBeVisible();
+    await assertNoHorizontalOverflow(page, "/accounts (accounts)");
+
+    // Switch to Categories tab for taxonomy CRUD
+    await page.getByRole("tab", { name: /Categories/i }).click();
 
     // Create top-level Expense category "Lifestyle E2E"
     await page.getByRole("button", { name: /Add Category/i }).click();
@@ -237,6 +244,22 @@ test.describe.serial("CoreCapital End-to-End UI Flows", () => {
     await logTx("Thai Dinner Delivery", "210", "Lifestyle E2E › Quick Takeaway");
     await logTx("General Weekend Fun", "50", "Lifestyle E2E");
 
+    // Verify Escape dismisses an open transaction modal
+    await page.getByRole("button", { name: "Log Transaction" }).click();
+    const escModal = page.locator("div.cc-animate-modal");
+    await expect(escModal).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(escModal).toBeHidden();
+
+    // Verify Account-to-Account Transfer flow
+    await page.getByRole("button", { name: "Log Transaction" }).click();
+    const xferModal = page.locator("div.cc-animate-modal");
+    await xferModal.getByRole("button", { name: "Transfer", exact: true }).click();
+    await xferModal.locator('input[placeholder="150.00"]').fill("50");
+    await xferModal.getByRole("button", { name: "Commit to Ledger" }).click();
+    await expect(xferModal).toBeHidden();
+    await expect(page.getByText(/Account transfer recorded/i)).toBeVisible();
+
     const txTable = page.locator("table");
     await expect(txTable.getByText("Campos Morning Brew").first()).toBeVisible();
     await expect(txTable.getByText("Lifestyle E2E › Specialty Coffee")).toBeVisible();
@@ -262,7 +285,7 @@ test.describe.serial("CoreCapital End-to-End UI Flows", () => {
 
     // Return to Dashboard and test Spending Distribution drilldown
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Financial Cockpit" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Financial Overview" })).toBeVisible();
 
     const drilldownBtn = page.getByRole("button", {
       name: /Lifestyle E2E/i,
@@ -374,10 +397,11 @@ test.describe.serial("CoreCapital End-to-End UI Flows", () => {
   });
 
   test("5. Smoke-checks /cash-flow, /property-goals, /subscriptions, and /settings cleanly", async () => {
+    // Smoke-checks /cash-flow, /property-goals, /subscriptions, and /settings cleanly
     const routes: Array<{ path: string; heading: RegExp; shot?: string }> = [
       { path: "/cash-flow", heading: /Cash Flow Forecasting/i },
       { path: "/property-goals", heading: /Deposit Goal/i },
-      { path: "/subscriptions", heading: /Subscription Creep Monitor/i },
+      { path: "/subscriptions", heading: /Subscriptions & Recurring/i },
       { path: "/settings", heading: /Settings & User Management/i, shot: "08-settings.png" },
     ];
 
@@ -389,17 +413,37 @@ test.describe.serial("CoreCapital End-to-End UI Flows", () => {
         await maybeCapture(page, r.shot);
       }
     }
+
+    // Verify Subscriptions CRUD (add -> edit -> delete)
+    await page.goto("/subscriptions");
+    await page.getByRole("button", { name: /Add Subscription/i }).click();
+    const subModal = page.locator("div.cc-animate-modal");
+    await subModal.locator("#sub-name").fill("E2E Cloud Plan");
+    await subModal.locator("#sub-amount").fill("12.99");
+    await subModal.getByRole("button", { name: "Add Subscription" }).click();
+    await expect(subModal).toBeHidden();
+    await expect(page.getByText("E2E Cloud Plan").first()).toBeVisible();
+
+    await page.getByRole("button", { name: "Edit E2E Cloud Plan" }).click();
+    const editSubModal = page.locator("div.cc-animate-modal");
+    await editSubModal.locator("#sub-name").fill("E2E Cloud Pro");
+    await editSubModal.getByRole("button", { name: "Save Changes" }).click();
+    await expect(editSubModal).toBeHidden();
+    await expect(page.getByText("E2E Cloud Pro").first()).toBeVisible();
+
+    await page.getByRole("button", { name: "Delete E2E Cloud Pro" }).click();
+    await expect(page.getByText(/Removed subscription "E2E Cloud Pro"/)).toBeVisible();
   });
 
   test("6. Automated rule suggestions after CSV ingestion and learn-on-edit shortcut", async () => {
     await page.goto("/ingest");
     await expect(
-      page.getByRole("heading", { name: /Statement Ingestion & Parsing Engine/i })
+      page.getByRole("heading", { name: /Import Bank Statements/i })
     ).toBeVisible();
 
     // Load repeated sample CommBank statement containing Spotify & Amaysim
     await page.getByRole("button", { name: /Load Sample CommBank Statement/i }).click();
-    await page.getByRole("button", { name: /Execute Bulk Ingestion/i }).click();
+    await page.getByRole("button", { name: /Import Statement/i }).click();
 
     await expect(page.getByText(/Statement Ingestion Complete!/i)).toBeVisible();
     await expect(

@@ -68,6 +68,7 @@ import {
 } from "@/actions/csv-parser";
 import {
   createTransactionAction,
+  createTransferAction,
   editTransactionAction,
   reverseTransactionAction,
   getAccountsAction,
@@ -83,7 +84,17 @@ import {
   getSpendingAnomaliesAction,
   updateBudgetAction,
 } from "@/actions/budgets";
-import { getSubscriptionsAction } from "@/actions/subscriptions";
+import {
+  createSubscriptionAction,
+  deleteSubscriptionAction,
+  getSubscriptionsAction,
+  recordSubscriptionPaymentAction,
+  updateSubscriptionAction,
+} from "@/actions/subscriptions";
+import {
+  reverseImportBatchAction,
+} from "@/actions/csv-parser";
+import { summarizeAccountNetWorth } from "@/lib/utils";
 import {
   createClassificationRuleAction,
   deleteClassificationRuleAction,
@@ -2745,6 +2756,115 @@ describe("Scalability: Period-Windowed Budget Aggregation", () => {
     expect(allLedger.find((b) => b.categoryId === diningCat.id)?.spentAmount).toBeCloseTo(200, 2);
     expect(allLedger.find((b) => b.categoryId === coffeeCat.id)?.spentAmount).toBeCloseTo(40, 2);
     expect(allLedger.find((b) => b.categoryId === travelCat.id)?.spentAmount).toBeCloseTo(1000, 2);
+
+    setTestSession(undefined);
+  });
+});
+
+describe("Personal Finance Completeness: Transfers, Net Worth, Subscriptions CRUD & CSV Batch Undo", () => {
+  it("records paired transfers excluded from inflow/outflow KPIs and computes accurate Net Worth", async () => {
+    const nw = summarizeAccountNetWorth([
+      { accountType: "checking", currentBalance: "5000.00", isActive: true },
+      { accountType: "superannuation", currentBalance: "45000.00", isActive: true },
+      { accountType: "credit_card", currentBalance: "-2000.00", isActive: true },
+      { accountType: "loan", currentBalance: "-18000.00", isActive: true },
+      { accountType: "savings", currentBalance: "99999.00", isActive: false },
+    ]);
+    expect(nw.liquidAssets).toBe(5000);
+    expect(nw.investmentAssets).toBe(45000);
+    expect(nw.totalAssets).toBe(50000);
+    expect(nw.totalLiabilities).toBe(20000);
+    expect(nw.netWorth).toBe(30000);
+
+    await store.clearAllUsersForTest();
+    setTestSession(null);
+    await setupInitialAdminAction({
+      name: "Transfer Tester",
+      email: "transfer@corecapital.local",
+      password: "TransferPassword123!",
+      baseCurrency: "AUD",
+      seedMode: "clean",
+    });
+
+    const checking = (await getAccountsAction())[0];
+    const savingsRes = await createAccountAction({
+      name: "Goal Savings",
+      institution: "Macquarie",
+      accountType: "savings",
+      currentBalance: 1000,
+    });
+    expect(savingsRes.success).toBe(true);
+    const savings = savingsRes.account!;
+
+    // Fund checking with $2,000 income
+    await createTransactionAction({
+      accountId: checking.id,
+      date: "2026-12-20",
+      amount: 2000,
+      cleanDescription: "Salary",
+    });
+
+    // Transfer $500 from Checking -> Goal Savings
+    const xfer = await createTransferAction({
+      fromAccountId: checking.id,
+      toAccountId: savings.id,
+      amount: 500,
+      date: "2026-12-21",
+      description: "Savings top-up",
+    });
+    expect(xfer.success).toBe(true);
+
+    const accountsAfter = await getAccountsAction();
+    expect(parseFloat(accountsAfter.find((a) => a.id === checking.id)!.currentBalance)).toBeCloseTo(1500, 2);
+    expect(parseFloat(accountsAfter.find((a) => a.id === savings.id)!.currentBalance)).toBeCloseTo(1500, 2);
+
+    // Summary inflow/outflow excludes the $500 internal transfer
+    const page = await getTransactionsPaginatedAction({ limit: 50 });
+    expect(page.summary.totalInflow).toBeCloseTo(2000, 2);
+    expect(page.summary.totalOutflow).toBeCloseTo(0, 2);
+
+    // Subscriptions create -> update -> log payment -> delete
+    const subRes = await createSubscriptionAction({
+      name: "Cloud Storage",
+      amount: 15,
+      billingCycle: "monthly",
+      startDate: "2026-12-01",
+      nextBillingDate: "2026-12-15",
+    });
+    expect(subRes.success).toBe(true);
+    const updSub = await updateSubscriptionAction({
+      id: subRes.subscription!.id,
+      name: "Cloud Storage Pro",
+      amount: 20,
+      billingCycle: "monthly",
+      startDate: "2026-12-01",
+      nextBillingDate: "2026-12-15",
+    });
+    expect(updSub.success).toBe(true);
+    expect(updSub.subscription?.annualizedAmount).toBe(240);
+
+    const paidSub = await recordSubscriptionPaymentAction(subRes.subscription!.id, checking.id);
+    expect(paidSub.success).toBe(true);
+    expect(paidSub.subscription?.nextBillingDate).toBe("2027-01-15");
+
+    const delSub = await deleteSubscriptionAction(subRes.subscription!.id);
+    expect(delSub.success).toBe(true);
+    expect(await getSubscriptionsAction()).toHaveLength(0);
+
+    // CSV import batch undo reverses imported rows and marks batch reversed
+    const csvText = "Date,Amount,Description\n2026-12-22,-12.00,BAKERY ONE\n2026-12-22,-18.00,BAKERY TWO";
+    const fd = new FormData();
+    fd.set("file", new File([csvText], "bakery.csv", { type: "text/csv" }));
+    fd.set("accountId", checking.id);
+    fd.set("bankFormat", "commbank");
+    const imp = await importBankStatementCsvAction(fd);
+    expect(imp.success).toBe(true);
+    expect(imp.importedCount).toBe(2);
+
+    const undo = await reverseImportBatchAction(imp.batchId!);
+    expect(undo.success).toBe(true);
+    expect(undo.reversedCount).toBe(2);
+    expect(undo.batches?.find((b) => b.id === imp.batchId)?.status).toBe("reversed");
 
     setTestSession(undefined);
   });
