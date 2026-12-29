@@ -254,10 +254,10 @@ export function IngestView({
       {/* Title */}
       <div className="space-y-1">
         <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
-          Statement Ingestion & Parsing Engine
+          Import Bank Statements
         </h1>
         <p className="text-xs sm:text-sm text-muted-foreground">
-          Australian Bank CSV Parser • SHA-256 Deduplication Hashing • Rule-Based Classification
+          Upload Australian bank CSV exports with automatic duplicate detection and smart rule tagging
         </p>
       </div>
 
@@ -388,7 +388,7 @@ export function IngestView({
                   disabled={!file || isPending}
                   className="w-full sm:w-auto gap-2"
                 >
-                  {isPending ? "Ingesting & Deduplicating..." : "Execute Bulk Ingestion"}
+                  {isPending ? "Importing..." : "Import Statement"}
                   <ArrowRight className="h-4 w-4" />
                 </Button>
               </div>

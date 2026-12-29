@@ -257,8 +257,25 @@ export function TransactionsView({
     if (initialOpenNewModal) {
       openCreateModal();
     }
+    const onOpenNew = () => openCreateModal();
+    window.addEventListener("cc:open-new-transaction", onOpenNew);
+    return () => window.removeEventListener("cc:open-new-transaction", onOpenNew);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialOpenNewModal]);
+
+  useEffect(() => {
+    if (!formMode && !isReversalOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setFormMode(null);
+        setEditingTx(null);
+        setIsReversalOpen(false);
+        setTargetTxForReversal(null);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [formMode, isReversalOpen]);
 
   useEffect(() => {
     if (prevOutboxCountRef.current > 0 && outbox.length === 0 && isOnline) {
@@ -1932,7 +1949,15 @@ export function TransactionsView({
 
       {/* Create / Edit Transaction Modal */}
       {formMode && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 cc-animate-overlay">
+        <div
+          className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4 cc-animate-overlay"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setFormMode(null);
+              setEditingTx(null);
+            }
+          }}
+        >
           <div className="bg-card border rounded-xl max-w-lg w-full p-5 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto cc-animate-modal">
             <div className="flex items-center justify-between border-b pb-3">
               <div>
@@ -2338,7 +2363,15 @@ export function TransactionsView({
 
       {/* Immutable Reversal Modal */}
       {isReversalOpen && targetTxForReversal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 cc-animate-overlay">
+        <div
+          className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4 cc-animate-overlay"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setIsReversalOpen(false);
+              setTargetTxForReversal(null);
+            }
+          }}
+        >
           <div className="bg-card border rounded-xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 cc-animate-modal">
             <div className="flex items-center gap-2.5 text-amber-500">
               <ShieldAlert className="h-5 w-5 shrink-0" />

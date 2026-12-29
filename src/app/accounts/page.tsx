@@ -20,7 +20,7 @@ export default async function AccountsAndCategoriesPage({
   return (
     <ManageView
       initialData={initialData}
-      initialTab={resolvedParams?.tab === "accounts" ? "accounts" : "categories"}
+      initialTab={resolvedParams?.tab === "categories" ? "categories" : "accounts"}
     />
   );
 }

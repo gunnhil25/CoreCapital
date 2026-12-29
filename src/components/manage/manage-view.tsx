@@ -24,7 +24,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, summarizeAccountNetWorth } from "@/lib/utils";
 import {
   CategoryDropPosition,
   computeCategoryDragResult,
@@ -161,31 +161,10 @@ export function ManageView({
     return flattenedCategories.filter((c) => c.type === catTypeFilter);
   }, [flattenedCategories, catTypeFilter]);
 
-  const accountSummary = useMemo(() => {
-    const liquidTypes = new Set(["checking", "savings", "offset"]);
-    const investTypes = new Set(["investment", "superannuation"]);
-    const debtTypes = new Set(["credit_card", "loan"]);
-
-    let liquid = 0;
-    let investments = 0;
-    let liabilities = 0;
-    let activeCount = 0;
-
-    for (const acc of data.accounts) {
-      if (!acc.isActive) continue;
-      activeCount += 1;
-      const bal = parseFloat(acc.currentBalance) || 0;
-      if (liquidTypes.has(acc.accountType)) liquid += bal;
-      else if (investTypes.has(acc.accountType)) investments += bal;
-      else if (debtTypes.has(acc.accountType)) liabilities += bal;
-    }
-    return {
-      liquid: Math.round(liquid * 100) / 100,
-      investments: Math.round(investments * 100) / 100,
-      liabilities: Math.round(liabilities * 100) / 100,
-      activeCount,
-    };
-  }, [data.accounts]);
+  const accountSummary = useMemo(
+    () => summarizeAccountNetWorth(data.accounts),
+    [data.accounts]
+  );
 
   // Category Modal Handlers
   const openCreateCategoryModal = (presetParent?: CategoryRecord) => {
@@ -953,44 +932,50 @@ export function ManageView({
         {/* TAB 2: ACCOUNTS                                                  */}
         {/* ================================================================ */}
         <TabsContent value="accounts" className="space-y-4">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <Card className="border-border/60">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 cc-stagger">
+            <Card className="border-border/70">
+              <CardContent className="p-4 space-y-1">
+                <span className="text-[11px] text-muted-foreground block">
+                  Net Worth
+                </span>
+                <span
+                  className={`text-lg font-bold tabular-nums ${
+                    accountSummary.netWorth < 0
+                      ? "text-rose-600 dark:text-rose-400"
+                      : "text-foreground"
+                  }`}
+                >
+                  {fmt(accountSummary.netWorth)}
+                </span>
+              </CardContent>
+            </Card>
+            <Card className="border-border/70">
               <CardContent className="p-4 space-y-1">
                 <span className="text-[11px] text-muted-foreground block">
                   Active Liquid Assets
                 </span>
-                <span className="text-lg font-bold font-mono text-emerald-600 dark:text-emerald-400">
-                  {fmt(accountSummary.liquid)}
+                <span className="text-lg font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+                  {fmt(accountSummary.liquidAssets)}
                 </span>
               </CardContent>
             </Card>
-            <Card className="border-border/60">
+            <Card className="border-border/70">
               <CardContent className="p-4 space-y-1">
                 <span className="text-[11px] text-muted-foreground block">
-                  Investments & Super
+                  Investments &amp; Super
                 </span>
-                <span className="text-lg font-bold font-mono text-primary">
-                  {fmt(accountSummary.investments)}
+                <span className="text-lg font-bold tabular-nums text-primary">
+                  {fmt(accountSummary.investmentAssets)}
                 </span>
               </CardContent>
             </Card>
-            <Card className="border-border/60">
+            <Card className="border-border/70">
               <CardContent className="p-4 space-y-1">
                 <span className="text-[11px] text-muted-foreground block">
-                  Credit & Loans
+                  Credit &amp; Loans (Debt)
                 </span>
-                <span className="text-lg font-bold font-mono text-foreground">
-                  {fmt(accountSummary.liabilities)}
-                </span>
-              </CardContent>
-            </Card>
-            <Card className="border-border/60">
-              <CardContent className="p-4 space-y-1">
-                <span className="text-[11px] text-muted-foreground block">
-                  Active Accounts
-                </span>
-                <span className="text-lg font-bold font-mono">
-                  {accountSummary.activeCount} / {data.accounts.length}
+                <span className="text-lg font-bold tabular-nums text-rose-600 dark:text-rose-400">
+                  {fmt(accountSummary.totalLiabilities)}
                 </span>
               </CardContent>
             </Card>
@@ -1511,9 +1496,14 @@ export function ManageView({
                     step="0.01"
                     value={accBalance}
                     onChange={(e) => setAccBalance(e.target.value)}
-                    className="h-9 text-xs font-mono"
+                    className="h-9 text-xs tabular-nums"
                     required
                   />
+                  {(accType === "credit_card" || accType === "loan") && (
+                    <p className="text-[10px] text-muted-foreground">
+                      Enter debt owed as a negative amount (e.g. -2500.00).
+                    </p>
+                  )}
                 </div>
                 <div className="space-y-1">
                   <Label htmlFor="acc-rate">Interest Rate (%)</Label>

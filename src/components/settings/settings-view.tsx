@@ -807,7 +807,7 @@ export function SettingsView({
                     Server Backup Snapshots
                   </CardTitle>
                   <CardDescription className="text-xs">
-                    Stored on Docker volume /app/data/backups
+                    Persistent server-side workspace backup snapshots
                   </CardDescription>
                 </div>
                 <Button

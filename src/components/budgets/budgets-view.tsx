@@ -772,7 +772,17 @@ export function BudgetsView({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredAnomalies.map((anom) => (
+                  {filteredAnomalies.length === 0 ? (
+                    <TableRow>
+                      <TableCell
+                        colSpan={6}
+                        className="h-24 text-center text-xs text-muted-foreground"
+                      >
+                        No spending alerts or uncategorized transactions found for this period.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                  filteredAnomalies.map((anom) => (
                     <TableRow key={anom.id}>
                       <TableCell className="font-mono text-xs whitespace-nowrap">
                         {formatDate(anom.date)}
@@ -804,7 +814,8 @@ export function BudgetsView({
                         </Badge>
                       </TableCell>
                     </TableRow>
-                  ))}
+                  ))
+                  )}
                 </TableBody>
               </Table>
             </CardContent>
@@ -814,7 +825,12 @@ export function BudgetsView({
 
       {/* Set / Edit Budget Cap Modal */}
       {budgetModalMode && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 cc-animate-overlay">
+        <div
+          className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4 cc-animate-overlay"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setBudgetModalMode(null);
+          }}
+        >
           <div className="bg-card border rounded-xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 cc-animate-modal">
             <div className="flex items-center justify-between border-b pb-3">
               <div>

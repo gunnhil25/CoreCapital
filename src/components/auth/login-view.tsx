@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Sparkles, Lock, AlertCircle, ArrowRight } from "lucide-react";
+import { Lock, AlertCircle, ArrowRight } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,14 +35,14 @@ export function LoginView() {
   return (
     <div className="w-full max-w-md space-y-6 py-8">
       <div className="text-center space-y-2">
-        <div className="mx-auto h-14 w-14 rounded-2xl bg-gradient-to-tr from-sky-600 via-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-sky-500/20">
-          <Sparkles className="h-7 w-7" />
+        <div className="mx-auto h-12 w-12 rounded-2xl bg-gradient-to-tr from-indigo-500 to-emerald-500 flex items-center justify-center text-white shadow-lg shadow-indigo-500/20">
+          <span className="font-extrabold text-xl leading-none">C</span>
         </div>
-        <h1 className="text-2xl font-extrabold tracking-tight bg-gradient-to-r from-sky-500 to-indigo-500 bg-clip-text text-transparent">
+        <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
           CoreCapital
         </h1>
         <p className="text-xs text-muted-foreground">
-          Self-Hosted Immutable Ledger & Financial Analytics
+          Personal finance, budgets, cash flow, and tax tracking
         </p>
       </div>
 
@@ -91,7 +91,7 @@ export function LoginView() {
             </div>
 
             <Button type="submit" disabled={isPending} className="w-full gap-1.5">
-              {isPending ? "Signing In..." : "Sign In to Cockpit"}
+              {isPending ? "Signing In..." : "Sign In"}
               <ArrowRight className="h-4 w-4" />
             </Button>
           </form>

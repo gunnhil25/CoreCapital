@@ -67,19 +67,19 @@ export function SetupView() {
     <div className="w-full max-w-xl space-y-6 py-8">
       {/* Brand Banner */}
       <div className="text-center space-y-2">
-        <div className="mx-auto h-14 w-14 rounded-2xl bg-gradient-to-tr from-sky-600 via-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-sky-500/20">
-          <Sparkles className="h-7 w-7" />
+        <div className="mx-auto h-12 w-12 rounded-2xl bg-gradient-to-tr from-indigo-500 to-emerald-500 flex items-center justify-center text-white shadow-lg shadow-indigo-500/20">
+          <span className="font-extrabold text-xl leading-none">C</span>
         </div>
         <div className="flex items-center justify-center gap-2">
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight bg-gradient-to-r from-sky-500 to-indigo-500 bg-clip-text text-transparent">
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
             CoreCapital Setup
           </h1>
-          <Badge variant="info" className="font-mono text-[10px]">
+          <Badge variant="info" className="text-[10px]">
             First-Run Wizard
           </Badge>
         </div>
         <p className="text-xs sm:text-sm text-muted-foreground max-w-md mx-auto">
-          Create your primary administrator account to lock setup and initialize your immutable financial ledger.
+          Create your administrator account to secure your workspace and start tracking your finances.
         </p>
       </div>
 
@@ -223,13 +223,9 @@ export function SetupView() {
               </div>
             </div>
 
-            <div className="pt-3 border-t flex items-center justify-between gap-4">
-              <span className="text-[11px] text-muted-foreground flex items-center gap-1">
-                <Lock className="h-3 w-3 text-emerald-500" />
-                scrypt salted hash
-              </span>
+            <div className="pt-3 border-t flex items-center justify-end">
               <Button type="submit" disabled={isPending} className="gap-1.5">
-                {isPending ? "Creating Admin..." : "Complete Setup & Enter Cockpit"}
+                {isPending ? "Creating Account..." : "Complete Setup & Get Started"}
                 <ArrowRight className="h-4 w-4" />
               </Button>
             </div>

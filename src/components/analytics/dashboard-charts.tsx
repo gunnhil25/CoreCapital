@@ -60,6 +60,13 @@ export function DashboardCharts({
   baseCurrency = "AUD",
 }: DashboardChartsProps) {
   const fmt = (val: number) => formatCurrency(val, baseCurrency);
+  const fmtCompact = (val: number) =>
+    new Intl.NumberFormat("en-AU", {
+      style: "currency",
+      currency: baseCurrency,
+      notation: "compact",
+      maximumFractionDigits: 1,
+    }).format(val);
   const [mounted, setMounted] = useState(false);
   const [selectedParentKey, setSelectedParentKey] = useState<string | null>(null);
 
@@ -124,14 +131,14 @@ export function DashboardCharts({
           ) : (
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={resolvedMonthlyData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} opacity={0.15} />
-                <XAxis dataKey="month" stroke="#888888" fontSize={11} tickLine={false} axisLine={false} />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" opacity={0.6} />
+                <XAxis dataKey="month" stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
                 <YAxis
-                  stroke="#888888"
+                  stroke="hsl(var(--muted-foreground))"
                   fontSize={11}
                   tickLine={false}
                   axisLine={false}
-                  tickFormatter={(val) => `$${val / 1000}k`}
+                  tickFormatter={(val) => fmtCompact(Number(val) || 0)}
                 />
                 <Tooltip
                   content={({ active, payload, label }) => {

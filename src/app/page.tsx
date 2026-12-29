@@ -124,22 +124,22 @@ export default async function DashboardPage() {
   const recentTransactions = transactions.slice(0, 5);
 
   return (
-    <div className="space-y-6 animate-in fade-in-50 duration-300">
-      {/* Page Title & Status Banner */}
+    <div className="space-y-6">
+      {/* Page Title & Actions */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-            Financial Cockpit
+            Financial Overview
           </h1>
           <p className="text-xs sm:text-sm text-muted-foreground">
-            Immutable Double-Entry Ledger • Proxmox LXC Host
+            Net worth, cash flow, budgets, and goals at a glance
           </p>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" asChild>
             <Link href="/ingest">
               <Upload className="h-4 w-4 mr-1.5" />
-              Upload CSV
+              Import CSV
             </Link>
           </Button>
           <Button size="sm" asChild>
@@ -152,66 +152,86 @@ export default async function DashboardPage() {
       </div>
 
       {/* Primary KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <Card className="border-border/60 bg-gradient-to-br from-card to-card/50">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 cc-stagger">
+        <Card className="border-border/70 cc-card-hover">
           <CardHeader className="p-4 sm:p-5 pb-2">
             <CardDescription className="text-xs flex items-center justify-between gap-2">
-              <span>Liquid Assets</span>
+              <span>Net Worth</span>
+              <TrendingUp className="h-4 w-4 text-primary shrink-0" />
+            </CardDescription>
+            <CardTitle
+              className={`text-xl sm:text-2xl font-bold tabular-nums tracking-tight ${
+                netWorthSummary.netWorth < 0
+                  ? "text-rose-600 dark:text-rose-400"
+                  : "text-foreground"
+              }`}
+            >
+              {formatCurrency(netWorthSummary.netWorth, baseCurrency)}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-4 sm:p-5 pt-0">
+            <p className="text-[11px] text-muted-foreground tabular-nums mt-1 truncate">
+              Assets {formatCurrency(netWorthSummary.totalAssets, baseCurrency)}
+              {netWorthSummary.totalLiabilities > 0
+                ? ` • Debt ${formatCurrency(netWorthSummary.totalLiabilities, baseCurrency)}`
+                : ""}
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="border-border/70 cc-card-hover">
+          <CardHeader className="p-4 sm:p-5 pb-2">
+            <CardDescription className="text-xs flex items-center justify-between gap-2">
+              <span>Liquid Cash</span>
               <Wallet className="h-4 w-4 text-sky-500 shrink-0" />
             </CardDescription>
-            <CardTitle className="text-xl sm:text-2xl font-bold font-mono tracking-tight text-foreground">
+            <CardTitle className="text-xl sm:text-2xl font-bold tabular-nums tracking-tight text-foreground">
               {formatCurrency(liveLiquidAccountSavings, baseCurrency)}
             </CardTitle>
           </CardHeader>
           <CardContent className="p-4 sm:p-5 pt-0">
             <div className="flex items-center text-[11px] text-emerald-600 dark:text-emerald-400 font-medium mt-1">
               <ArrowUpRight className="h-3.5 w-3.5 mr-0.5 shrink-0" />
-              <span>Active Checking & Savings</span>
+              <span>Checking, Savings &amp; Offset</span>
             </div>
           </CardContent>
         </Card>
 
-        <Card className="border-border/60 bg-gradient-to-br from-card to-card/50">
+        <Card className="border-border/70 cc-card-hover">
           <CardHeader className="p-4 sm:p-5 pb-2">
             <CardDescription className="text-xs flex items-center justify-between gap-2">
-              <span>Ledger Inflow</span>
-              <ArrowUpRight className="h-4 w-4 text-emerald-500 shrink-0" />
+              <span>Net Cash Flow</span>
+              {totalInflow >= totalOutflow ? (
+                <ArrowUpRight className="h-4 w-4 text-emerald-500 shrink-0" />
+              ) : (
+                <ArrowDownRight className="h-4 w-4 text-rose-500 shrink-0" />
+              )}
             </CardDescription>
-            <CardTitle className="text-xl sm:text-2xl font-bold font-mono tracking-tight text-foreground">
-              {formatCurrency(totalInflow, baseCurrency)}
+            <CardTitle
+              className={`text-xl sm:text-2xl font-bold tabular-nums tracking-tight ${
+                totalInflow >= totalOutflow
+                  ? "text-emerald-600 dark:text-emerald-400"
+                  : "text-rose-600 dark:text-rose-400"
+              }`}
+            >
+              {totalInflow >= totalOutflow ? "+" : ""}
+              {formatCurrency(totalInflow - totalOutflow, baseCurrency)}
             </CardTitle>
           </CardHeader>
           <CardContent className="p-4 sm:p-5 pt-0">
-            <p className="text-[11px] text-muted-foreground mt-1">
-              Posted Credits ({activeTransactions.filter((t) => parseFloat(t.amount) > 0).length} entries)
+            <p className="text-[11px] text-muted-foreground tabular-nums mt-1 truncate">
+              In {formatCurrency(totalInflow, baseCurrency)} • Out {formatCurrency(totalOutflow, baseCurrency)}
             </p>
           </CardContent>
         </Card>
 
-        <Card className="border-border/60 bg-gradient-to-br from-card to-card/50">
-          <CardHeader className="p-4 sm:p-5 pb-2">
-            <CardDescription className="text-xs flex items-center justify-between gap-2">
-              <span>Ledger Outflow</span>
-              <ArrowDownRight className="h-4 w-4 text-rose-500 shrink-0" />
-            </CardDescription>
-            <CardTitle className="text-xl sm:text-2xl font-bold font-mono tracking-tight text-foreground">
-              {formatCurrency(totalOutflow, baseCurrency)}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-4 sm:p-5 pt-0">
-            <p className="text-[11px] text-muted-foreground mt-1">
-              Budget Cap: {formatCurrency(totalBudgetLimit, baseCurrency)}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card className="border-border/60 bg-gradient-to-br from-card to-card/50">
+        <Card className="border-border/70 cc-card-hover">
           <CardHeader className="p-4 sm:p-5 pb-2">
             <CardDescription className="text-xs flex items-center justify-between gap-2">
               <span>Savings Rate</span>
-              <TrendingUp className="h-4 w-4 text-indigo-500 shrink-0" />
+              <PieIcon className="h-4 w-4 text-indigo-500 shrink-0" />
             </CardDescription>
-            <CardTitle className="text-xl sm:text-2xl font-bold font-mono tracking-tight text-foreground">
+            <CardTitle className="text-xl sm:text-2xl font-bold tabular-nums tracking-tight text-foreground">
               {savingsRatePct.toFixed(1)}%
             </CardTitle>
           </CardHeader>
@@ -220,7 +240,7 @@ export default async function DashboardPage() {
               variant={savingsRatePct >= 20 ? "success" : "warning"}
               className="text-[10px] px-2 py-0.5 mt-1"
             >
-              Runway: {savingsRatePct >= 20 ? "Optimal" : "Watch"}
+              {savingsRatePct >= 20 ? "On Track" : "Watch"}
             </Badge>
           </CardContent>
         </Card>
@@ -307,8 +327,8 @@ export default async function DashboardPage() {
                   </div>
                   <div className="h-2.5 w-full bg-muted rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-gradient-to-r from-sky-500 to-indigo-600 rounded-full transition-all duration-500"
-                      style={{ width: `${progressPct}%` }}
+                      className="h-full w-full bg-gradient-to-r from-indigo-500 to-emerald-500 rounded-full cc-progress-fill"
+                      style={{ transform: `scaleX(${Math.max(0, Math.min(1, progressPct / 100))})` }}
                     />
                   </div>
                 </div>
@@ -431,14 +451,14 @@ export default async function DashboardPage() {
                 </div>
                 <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
                   <div
-                    className={`h-full rounded-full ${
+                    className={`h-full w-full rounded-full cc-progress-fill ${
                       b.status === "overrun"
                         ? "bg-rose-500"
                         : b.status === "warning"
                         ? "bg-amber-500"
-                        : "bg-sky-500"
+                        : "bg-primary"
                     }`}
-                    style={{ width: `${Math.min(100, b.percentageSpent)}%` }}
+                    style={{ transform: `scaleX(${Math.max(0, Math.min(1, b.percentageSpent / 100))})` }}
                   />
                 </div>
               </div>
