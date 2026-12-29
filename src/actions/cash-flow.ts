@@ -79,6 +79,7 @@ function isSubscriptionDueOnDate(sub: SubscriptionItem, curDate: Date): boolean 
 
   const curMidnight = new Date(curDate.getFullYear(), curDate.getMonth(), curDate.getDate());
   const anchorMidnight = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate());
+  if (sub.startDate && formatLocalIsoDate(curMidnight) < sub.startDate) return false;
   const diffDays = Math.round(
     (curMidnight.getTime() - anchorMidnight.getTime()) / (1000 * 60 * 60 * 24)
   );
@@ -109,11 +110,14 @@ function isSubscriptionDueOnDate(sub: SubscriptionItem, curDate: Date): boolean 
       const targetDay = Math.min(anchor.getDate(), lastDayOfMonth);
       return ((monthDiff % 3) + 3) % 3 === 0 && curDate.getDate() === targetDay;
     }
-    case "annually":
+    case "annually": {
+      const lastDay = new Date(curDate.getFullYear(), curDate.getMonth() + 1, 0).getDate();
+      const targetDay = Math.min(anchor.getDate(), lastDay);
       return (
         curDate.getMonth() === anchor.getMonth() &&
-        curDate.getDate() === anchor.getDate()
+        curDate.getDate() === targetDay
       );
+    }
     default:
       return false;
   }
@@ -176,11 +180,14 @@ function isScheduledItemDueOnDate(
       const targetDay = Math.min(anchor.getDate(), lastDayOfMonth);
       return monthDiff >= 0 && monthDiff % 3 === 0 && curDate.getDate() === targetDay;
     }
-    case "annually":
+    case "annually": {
+      const lastDay = new Date(curDate.getFullYear(), curDate.getMonth() + 1, 0).getDate();
+      const targetDay = Math.min(anchor.getDate(), lastDay);
       return (
         curDate.getMonth() === anchor.getMonth() &&
-        curDate.getDate() === anchor.getDate()
+        curDate.getDate() === targetDay
       );
+    }
     default:
       return false;
   }

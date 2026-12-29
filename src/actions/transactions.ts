@@ -146,12 +146,12 @@ function buildLedgerEntriesForTx(params: {
         return { error: "Every split item must have a positive amount." };
       }
     }
-    const splitTotal = splits.reduce((sum, s) => sum + s.amount, 0);
-    const absAmount = Math.abs(amount);
+    const splitTotalCents = splits.reduce((sum, s) => sum + Math.round(s.amount * 100), 0);
+    const absAmountCents = Math.round(Math.abs(amount) * 100);
 
-    if (Math.abs(splitTotal - absAmount) > 0.01) {
+    if (splitTotalCents !== absAmountCents) {
       return {
-        error: `Split sum ($${splitTotal.toFixed(2)}) must equal transaction absolute amount ($${absAmount.toFixed(2)}).`,
+        error: `Split sum ($${(splitTotalCents / 100).toFixed(2)}) must equal transaction absolute amount ($${(absAmountCents / 100).toFixed(2)}).`,
       };
     }
 
@@ -227,7 +227,7 @@ function buildOffsettingReversalTransaction(
     userId: originalTx.userId,
     accountId: originalTx.accountId,
     accountName: originalTx.accountName,
-    date: todayIso,
+    date: originalTx.date,
     postedDate: todayIso,
     amount: reversalAmount.toFixed(2),
     currency: originalTx.currency,
@@ -274,7 +274,7 @@ export async function createTransactionAction(input: CreateTransactionInput) {
     }
 
     const [accounts, categories, activeUserId] = await Promise.all([
-      store.getAccounts(),
+      store.getAllAccounts(),
       store.getCategories(),
       store.getVerifiedSessionUserId(),
     ]);
@@ -321,7 +321,7 @@ export async function createTransactionAction(input: CreateTransactionInput) {
       date,
       postedDate: date,
       amount: amount.toFixed(2),
-      currency: baseCurrency,
+      currency: account.currency || baseCurrency,
       merchant: effectiveMerchant,
       cleanDescription: trimmedDesc,
       rawDescription: effectiveRawDesc,
@@ -456,7 +456,7 @@ export async function editTransactionAction(input: EditTransactionInput) {
     }
 
     const [accounts, categories, activeUserId] = await Promise.all([
-      store.getAccounts(),
+      store.getAllAccounts(),
       store.getCategories(),
       store.getVerifiedSessionUserId(),
     ]);
@@ -522,7 +522,7 @@ export async function editTransactionAction(input: EditTransactionInput) {
       date,
       postedDate: date,
       amount: amount.toFixed(2),
-      currency: baseCurrency,
+      currency: account.currency || baseCurrency,
       merchant: resolvedMerchant,
       cleanDescription: trimmedDesc,
       rawDescription: trimmedDesc,

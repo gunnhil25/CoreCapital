@@ -159,16 +159,21 @@ export async function getTaxWorkspaceDataAction(
       isDateInFY(tx.date, financialYear)
   );
 
-  // Sum non-transfer positive inflows as ledger income estimate
+  // Sum posted non-reversal ledger entries categorized as income (excludes transfers & expense refunds)
   const ledgerIncomeTotal =
     Math.round(
       fyTransactions.reduce((sum, tx) => {
-        const amt = parseFloat(tx.amount);
-        if (!Number.isFinite(amt) || amt <= 0) return sum;
-        const primaryCatId = tx.ledgerEntries[0]?.categoryId;
-        const catType = primaryCatId ? categoryTypeMap.get(primaryCatId) : undefined;
-        if (catType === "transfer") return sum;
-        return sum + amt;
+        let txIncome = 0;
+        for (const le of tx.ledgerEntries) {
+          if (le.entryType !== "credit") continue;
+          const catType = le.categoryId ? categoryTypeMap.get(le.categoryId) : undefined;
+          if (catType !== "income") continue;
+          const entryAmt = parseFloat(le.amount);
+          if (Number.isFinite(entryAmt) && entryAmt > 0) {
+            txIncome += entryAmt;
+          }
+        }
+        return sum + txIncome;
       }, 0) * 100
     ) / 100;
 

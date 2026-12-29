@@ -342,6 +342,24 @@ describe("CSV Parsing & Deduplication Engine", () => {
     const genericRows = parseBankStatementCsv(genericCsv, "acc-1", "generic_csv");
     expect(genericRows).toHaveLength(1);
     expect(genericRows[0].amount).toBe(-5.5);
+
+    // Explicit +, parentheses, CR/DR, single-digit dates, and same-day duplicate purchases
+    const edgeCsv = [
+      "Date,Amount,Description",
+      "1/10/2026,+3850.00,DEFENCE PAYROLL",
+      "2/10/2026,(42.50),PHARMACY",
+      "3/10/2026,120.00 CR,REFUND",
+      "4/10/2026,18.00 DR,PARKING",
+      "5/10/2026,-5.50,METRO COFFEE",
+      "5/10/2026,-5.50,METRO COFFEE",
+    ].join("\n");
+    const edgeRows = parseBankStatementCsv(edgeCsv, "acc-1", "commbank");
+    expect(edgeRows).toHaveLength(6);
+    expect(edgeRows[0].amount).toBe(3850);
+    expect(edgeRows[1].amount).toBe(-42.5);
+    expect(edgeRows[2].amount).toBe(120);
+    expect(edgeRows[3].amount).toBe(-18);
+    expect(edgeRows[4].deduplicationHash).not.toBe(edgeRows[5].deduplicationHash);
   });
 });
 

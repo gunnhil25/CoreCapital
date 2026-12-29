@@ -183,12 +183,15 @@ export function buildCategorySpendingHierarchy(
     if (tx.status && tx.status !== "posted") continue;
     if (tx.isReversal) continue;
     for (const le of tx.ledgerEntries) {
-      if (le.entryType !== "debit") continue;
-      const amt = typeof le.amount === "number" ? le.amount : parseFloat(le.amount) || 0;
-      if (amt <= 0) continue;
+      const cat = le.categoryId ? catById.get(le.categoryId) : undefined;
+      if (cat?.type === "transfer" || cat?.type === "income") continue;
+      const rawAmt = typeof le.amount === "number" ? le.amount : parseFloat(le.amount) || 0;
+      if (rawAmt <= 0) continue;
+      const delta = le.entryType === "debit" ? rawAmt : le.entryType === "credit" ? -rawAmt : 0;
+      if (delta === 0) continue;
 
       const key = le.categoryId || "uncategorized";
-      spendByCatId.set(key, round2((spendByCatId.get(key) || 0) + amt));
+      spendByCatId.set(key, round2((spendByCatId.get(key) || 0) + delta));
       if (!catById.has(key)) {
         fallbackNames.set(key, le.categoryName || "Uncategorized");
         fallbackColors.set(key, le.categoryColor || "#64748b");

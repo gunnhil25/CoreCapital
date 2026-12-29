@@ -75,7 +75,9 @@ interface GoalFormState {
 function getDefaultTargetDate(): string {
   const d = new Date();
   d.setFullYear(d.getFullYear() + 3);
-  return d.toISOString().split("T")[0];
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
+    d.getDate()
+  ).padStart(2, "0")}`;
 }
 
 function buildFormStateFromGoal(goal: PropertyGoalData | null): GoalFormState {

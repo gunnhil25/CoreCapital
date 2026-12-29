@@ -8,6 +8,7 @@ import {
   type BudgetQueryOptions,
 } from "@/lib/store";
 import { formatCategoryDisplayLabel } from "@/lib/category-utils";
+import { getLocalIsoDate } from "@/lib/utils";
 
 export type { BudgetItem, BudgetPeriodScope, BudgetQueryOptions };
 
@@ -139,7 +140,7 @@ export async function getSpendingAnomaliesAction(
   }
 
   const anomalies: SpendingAnomalyItem[] = [];
-  const todayIso = new Date().toISOString().split("T")[0];
+  const todayIso = getLocalIsoDate();
 
   // 1. Flag budget overruns (high) and near-cap warnings (medium)
   for (const b of budgets) {

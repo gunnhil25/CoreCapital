@@ -35,14 +35,6 @@ import { getCategoriesAction, getTransactionsAction } from "@/actions/transactio
 
 export const dynamic = "force-dynamic";
 
-const HISTORICAL_BASELINE_MONTHS: MonthlyCashFlowChartPoint[] = [
-  { month: "May 26", income: 7700, expenses: 3420 },
-  { month: "Jun 26", income: 7700, expenses: 3890 },
-  { month: "Jul 26", income: 9250, expenses: 4120 },
-  { month: "Aug 26", income: 7700, expenses: 3510 },
-  { month: "Sep 26", income: 7700, expenses: 3680 },
-];
-
 export default async function DashboardPage() {
   const { initialized, user } = await getAuthStatusAction();
   if (!initialized) redirect("/setup");
@@ -108,14 +100,7 @@ export default async function DashboardPage() {
       expenses: Math.round(v.expenses * 100) / 100,
     }));
 
-  const liveMonthLabels = new Set(liveMonthlyPoints.map((m) => m.month));
-  const monthlyData: MonthlyCashFlowChartPoint[] =
-    liveMonthlyPoints.length === 0
-      ? []
-      : [
-          ...HISTORICAL_BASELINE_MONTHS.filter((m) => !liveMonthLabels.has(m.month)),
-          ...liveMonthlyPoints,
-        ].slice(-6);
+  const monthlyData: MonthlyCashFlowChartPoint[] = liveMonthlyPoints.slice(-6);
 
   // Build hierarchical spending distribution (top-level slices with drillable sub-categories)
   const categoryData: CategoryDistributionPoint[] = buildCategorySpendingHierarchy(

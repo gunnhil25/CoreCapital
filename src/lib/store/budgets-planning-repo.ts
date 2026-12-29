@@ -129,6 +129,8 @@ async function getCategoryNetDebitTotals(params: {
     const dbUserId = toUuid(params.userId);
     const conditions: SQL[] = [
       eq(transactions.userId, dbUserId),
+      eq(transactions.status, "posted"),
+      eq(transactions.isReversal, false),
       isNotNull(ledgerEntries.categoryId),
     ];
     if (params.dateFrom) {
@@ -141,11 +143,17 @@ async function getCategoryNetDebitTotals(params: {
     const rows = await db
       .select({
         categoryId: ledgerEntries.categoryId,
-        netDebit: sql<string>`COALESCE(SUM(CASE WHEN NOT ${ledgerEntries.isReversal} AND ${ledgerEntries.entryType} = 'debit' THEN ${ledgerEntries.amount}::numeric WHEN ${ledgerEntries.isReversal} AND ${ledgerEntries.entryType} = 'credit' THEN -(${ledgerEntries.amount}::numeric) ELSE 0 END), 0)::text`,
+        netDebit: sql<string>`COALESCE(SUM(CASE WHEN ${ledgerEntries.entryType} = 'debit' THEN ${ledgerEntries.amount}::numeric WHEN ${ledgerEntries.entryType} = 'credit' THEN -(${ledgerEntries.amount}::numeric) ELSE 0 END), 0)::text`,
       })
       .from(ledgerEntries)
       .innerJoin(transactions, eq(ledgerEntries.transactionId, transactions.id))
-      .where(and(...conditions))
+      .innerJoin(categories, eq(ledgerEntries.categoryId, categories.id))
+      .where(
+        and(
+          ...conditions,
+          sql`${categories.type} NOT IN ('transfer', 'income')`
+        )
+      )
       .groupBy(ledgerEntries.categoryId);
 
     for (const r of rows) {
@@ -155,21 +163,30 @@ async function getCategoryNetDebitTotals(params: {
     return totals;
   }
 
+  const userCatTypeMap = new Map(
+    inMemoryCategories
+      .filter((c) => c.userId === params.userId)
+      .map((c) => [toUuid(c.id), c.type])
+  );
+
   for (const tx of inMemoryTransactions) {
     if (tx.userId !== params.userId) continue;
+    if (tx.status !== "posted" || tx.isReversal) continue;
     if (params.dateFrom && tx.date < params.dateFrom) continue;
     if (params.dateTo && tx.date > params.dateTo) continue;
 
     for (const entry of tx.ledgerEntries) {
       if (!entry.categoryId) continue;
       const catKey = toUuid(entry.categoryId);
+      const catType = userCatTypeMap.get(catKey);
+      if (catType === "transfer" || catType === "income") continue;
       const amt = parseFloat(entry.amount) || 0;
-      let delta = 0;
-      if (!entry.isReversal && entry.entryType === "debit") {
-        delta = amt;
-      } else if (entry.isReversal && entry.entryType === "credit") {
-        delta = -amt;
-      }
+      const delta =
+        entry.entryType === "debit"
+          ? amt
+          : entry.entryType === "credit"
+          ? -amt
+          : 0;
       if (delta !== 0) {
         totals.set(catKey, (totals.get(catKey) ?? 0) + delta);
       }
@@ -198,6 +215,7 @@ function buildBudgetItemFromTotals(
   window?: BudgetPeriodWindow
 ): BudgetItem {
   const includeDemoBaseline =
+    cfg.id.startsWith("bud-") &&
     cfg.startDate === "2026-10-01" &&
     !cfg.parentCategoryId &&
     (!window || ("2026-10-01" >= window.startDate && "2026-10-01" <= window.endDate));
@@ -718,7 +736,7 @@ export const budgetsPlanningRepo = {
         .map((c) => toUuid(c.id)),
     ]);
     const alertThresholdPct = clampBudgetThreshold(input.alertThresholdPct);
-    const startDate = new Date().toISOString().split("T")[0];
+    const startDate = formatLocalIsoDate(new Date());
 
     if (await isDbReady()) {
       const dbUserId = toUuid(userId);

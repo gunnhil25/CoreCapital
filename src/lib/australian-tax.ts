@@ -400,10 +400,20 @@ export function calculateAssetDepreciation(
   const daysHeld = getDaysHeldInFY(asset.purchaseDate, fy);
   const openingWDV = previousClosingWDV !== undefined ? previousClosingWDV : asset.cost;
 
-  let rawDecline =
-    asset.method === "diminishing"
-      ? calculateDiminishingValue(openingWDV, daysHeld, asset.effectiveLifeYears)
-      : calculatePrimeCost(asset.cost, daysHeld, asset.effectiveLifeYears);
+  let rawDecline: number;
+  if (
+    asset.cost <= LOW_COST_ASSET_THRESHOLD &&
+    fy === asset.financialYear &&
+    daysHeld > 0
+  ) {
+    // Immediate 100% write-off for low-cost work assets <= $300 (ATO rule)
+    rawDecline = openingWDV;
+  } else {
+    rawDecline =
+      asset.method === "diminishing"
+        ? calculateDiminishingValue(openingWDV, daysHeld, asset.effectiveLifeYears)
+        : calculatePrimeCost(asset.cost, daysHeld, asset.effectiveLifeYears);
+  }
 
   rawDecline = Math.min(rawDecline, openingWDV);
   const declineInValue = roundCents(Math.max(0, rawDecline));
@@ -544,8 +554,11 @@ export function calculateTaxSummary(input: TaxSummaryInput): TaxSummaryResult {
     input.medicareDaysNotExempt
   );
 
+  // FITO is non-refundable under ATO Div 770 — it can only reduce tax + Medicare levy to $0
+  const grossTaxLiability = roundCents(taxOnIncome + medicareLevy);
+  const appliedFito = Math.min(fitoOffset, grossTaxLiability);
   const estimatedRefund = roundCents(
-    taxWithheld + frankingCredits + fitoOffset - taxOnIncome - medicareLevy
+    taxWithheld + frankingCredits + appliedFito - grossTaxLiability
   );
 
   const categoryBreakdown: TaxCategoryBreakdown[] = ATO_DEDUCTION_CATEGORIES.map((cat) => {

@@ -22,7 +22,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { formatCurrency, formatDate, getLocalIsoDate } from "@/lib/utils";
 import {
   SubscriptionItem,
   createSubscriptionAction,
@@ -48,8 +48,8 @@ export function SubscriptionsView({
   const [merchant, setMerchant] = useState("");
   const [amount, setAmount] = useState("");
   const [billingCycle, setBillingCycle] = useState<"weekly" | "fortnightly" | "monthly" | "quarterly" | "annually">("monthly");
-  const [startDate, setStartDate] = useState(new Date().toISOString().split("T")[0]);
-  const [nextBillingDate, setNextBillingDate] = useState(new Date().toISOString().split("T")[0]);
+  const [startDate, setStartDate] = useState(getLocalIsoDate);
+  const [nextBillingDate, setNextBillingDate] = useState(getLocalIsoDate);
 
   const activeSubs = subscriptions.filter((s) => s.isActive);
   const totalAnnualCost = activeSubs.reduce((sum, s) => sum + s.annualizedAmount, 0);

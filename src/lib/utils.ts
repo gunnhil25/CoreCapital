@@ -39,9 +39,30 @@ export function formatCurrency(amount: number | string | null | undefined, curre
   }).format(num);
 }
 
+export function getLocalIsoDate(date: Date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
 export function formatDate(dateString: string | Date | null | undefined): string {
   if (!dateString) return "";
-  const d = typeof dateString === "string" ? new Date(dateString) : dateString;
+  let d: Date;
+  if (typeof dateString === "string") {
+    const match = dateString.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (match) {
+      const y = Number.parseInt(match[1], 10);
+      const m = Number.parseInt(match[2], 10);
+      const day = Number.parseInt(match[3], 10);
+      d = new Date(y, m - 1, day);
+    } else {
+      d = new Date(dateString);
+    }
+  } else {
+    d = dateString;
+  }
+  if (isNaN(d.getTime())) return String(dateString);
   return new Intl.DateTimeFormat("en-AU", {
     day: "2-digit",
     month: "short",

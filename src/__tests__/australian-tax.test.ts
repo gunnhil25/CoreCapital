@@ -288,6 +288,35 @@ describe("ATO Tax-Pack CSV & Printable HTML Exports", () => {
     expect(html).toContain("FY 2024–25 ATO Tax Summary Pack");
     expect(html).toContain("Estimated Refund");
   });
+
+  it("caps non-refundable FITO at gross tax liability and immediately writes off assets <= $300", () => {
+    const fitoCapped = calculateTaxSummary({
+      financialYear: "2024-25",
+      grossIncome: 20000, // Tax = (20000-18200)*0.16 = $288, Medicare = $400 -> gross liability $688
+      taxWithheld: 0,
+      frankingCredits: 0,
+      fitoOffset: 5000, // Must NOT produce a $4,312 cash refund!
+      medicareExempt: false,
+      medicareDaysNotExempt: 365,
+      deductions: [],
+    });
+    expect(fitoCapped.estimatedRefund).toBe(0);
+
+    const lowCostAsset: TaxDepreciatingAsset = {
+      id: "low-1",
+      purchaseDate: "2025-05-01",
+      financialYear: "2024-25",
+      cost: 250,
+      effectiveLifeYears: 3,
+      method: "diminishing",
+      workUsePercent: 80,
+      description: "USB-C Hub",
+    };
+    const yr1 = calculateAssetDepreciation(lowCostAsset, "2024-25");
+    expect(yr1.declineInValue).toBe(250);
+    expect(yr1.closingWDV).toBe(0);
+    expect(yr1.claimableAmount).toBe(200);
+  });
 });
 
 describe("Tax Server Actions & CoreCapital Store Integration", () => {

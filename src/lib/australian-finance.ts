@@ -230,11 +230,12 @@ export function calculateDhoasEntitlement(
   const diffTargetMs = target.getTime() - start.getTime();
   const projectedYears = Math.max(0, diffTargetMs / (1000 * 60 * 60 * 24 * 365.25));
 
-  // Determine current tier from service accrual
+  // Determine current tier from service accrual (Reserve requires 8/12/16 yrs vs Permanent 4/8/12 yrs)
+  const tierThresholds = serviceType === "reserve" ? [8, 12, 16] : [4, 8, 12];
   let currentTierNumber = 0;
-  if (currentServiceYears >= 12) currentTierNumber = 3;
-  else if (currentServiceYears >= 8) currentTierNumber = 2;
-  else if (currentServiceYears >= 4) currentTierNumber = 1;
+  if (currentServiceYears >= tierThresholds[2]) currentTierNumber = 3;
+  else if (currentServiceYears >= tierThresholds[1]) currentTierNumber = 2;
+  else if (currentServiceYears >= tierThresholds[0]) currentTierNumber = 1;
 
   const mode: DhoasConfigMode = options?.mode ?? "auto";
   let projectedTier: DhoasTierInfo;
@@ -256,9 +257,9 @@ export function calculateDhoasEntitlement(
     };
   } else {
     let projectedTierNumber = 0;
-    if (projectedYears >= 12) projectedTierNumber = 3;
-    else if (projectedYears >= 8) projectedTierNumber = 2;
-    else if (projectedYears >= 4) projectedTierNumber = 1;
+    if (projectedYears >= tierThresholds[2]) projectedTierNumber = 3;
+    else if (projectedYears >= tierThresholds[1]) projectedTierNumber = 2;
+    else if (projectedYears >= tierThresholds[0]) projectedTierNumber = 1;
     projectedTier = DHOAS_TIERS[projectedTierNumber];
   }
 
