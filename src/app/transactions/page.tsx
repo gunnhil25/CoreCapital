@@ -24,6 +24,8 @@ export default async function TransactionsPage({
       initialPagination={data.pagination}
       accounts={data.accounts}
       categories={data.categories}
+      initialHouseholdMembers={data.householdMembers}
+      initialHouseholdLinks={data.householdLinks}
       baseCurrency={data.baseCurrency}
       initialOpenNewModal={resolvedParams?.action === "new"}
       initialTab={resolvedParams?.tab === "ledger" ? "ledger" : "transactions"}

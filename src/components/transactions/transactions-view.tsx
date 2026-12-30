@@ -21,6 +21,7 @@ import {
   Search,
   ShieldAlert,
   Split,
+  Users,
   Wand2,
   X,
 } from "lucide-react";
@@ -54,7 +55,13 @@ import {
   reverseTransactionAction,
   type TransactionsPageData,
 } from "@/actions/transactions";
-import { AuditLogItem, TransactionWithLedger } from "@/lib/store";
+import {
+  AuditLogItem,
+  HouseholdMemberRecord,
+  HouseholdTransactionLinkSummary,
+  TransactionWithLedger,
+} from "@/lib/store";
+import { toggleTransactionHouseholdShareAction } from "@/actions/household";
 import {
   ATO_CATEGORY_LABELS,
   ATO_DEDUCTION_CATEGORIES,
@@ -86,6 +93,8 @@ interface TransactionsViewProps {
     parentId?: string | null;
     sortOrder?: number;
   }[];
+  initialHouseholdMembers?: HouseholdMemberRecord[];
+  initialHouseholdLinks?: Record<string, HouseholdTransactionLinkSummary>;
   baseCurrency?: string;
   initialOpenNewModal?: boolean;
   initialTab?: "transactions" | "ledger";
@@ -155,6 +164,8 @@ export function TransactionsView({
   initialPagination,
   accounts,
   categories,
+  initialHouseholdMembers = [],
+  initialHouseholdLinks = {},
   baseCurrency = "AUD",
   initialOpenNewModal = false,
   initialTab = "transactions",
@@ -166,6 +177,12 @@ export function TransactionsView({
 
   const [transactionsList, setTransactionsList] = useState(initialTransactions);
   const [auditLogs, setAuditLogs] = useState(initialAuditLogs);
+  const [householdMembers, setHouseholdMembers] = useState<HouseholdMemberRecord[]>(
+    initialHouseholdMembers
+  );
+  const [householdLinks, setHouseholdLinks] = useState<
+    Record<string, HouseholdTransactionLinkSummary>
+  >(initialHouseholdLinks);
   const [nextCursor, setNextCursor] = useState<string | null>(
     initialPagination?.nextCursor ?? null
   );
@@ -246,6 +263,10 @@ export function TransactionsView({
   ]);
   const [taxDeductionCategory, setTaxDeductionCategory] = useState<AtoDeductionCategory | "">("");
   const [workUsePercent, setWorkUsePercent] = useState("100");
+  const defaultSelfMemberId =
+    householdMembers.find((m) => m.isSelf)?.id || householdMembers[0]?.id || "";
+  const [shareInHousehold, setShareInHousehold] = useState(false);
+  const [householdMemberId, setHouseholdMemberId] = useState(defaultSelfMemberId);
 
   // Reversal Modal State
   const [isReversalOpen, setIsReversalOpen] = useState(false);
@@ -300,6 +321,8 @@ export function TransactionsView({
     setNotes("");
     setTaxDeductionCategory("");
     setWorkUsePercent("100");
+    setShareInHousehold(false);
+    setHouseholdMemberId(defaultSelfMemberId);
     setEditReason("");
     setCategoryId(defaultCat1);
     setIsSplitMode(false);
@@ -323,6 +346,9 @@ export function TransactionsView({
     setNotes(tx.notes || "");
     setTaxDeductionCategory(tx.taxDeductionCategory || "");
     setWorkUsePercent(String(tx.workUsePercent ?? 100));
+    const existingLink = householdLinks[tx.id];
+    setShareInHousehold(Boolean(existingLink));
+    setHouseholdMemberId(existingLink?.memberId || defaultSelfMemberId);
     setEditReason("");
 
     if (tx.isSplit && tx.ledgerEntries.length >= 2) {
@@ -350,6 +376,8 @@ export function TransactionsView({
     const fresh = await getTransactionsPageDataAction();
     setTransactionsList(fresh.transactions);
     setAuditLogs(fresh.auditLogs);
+    setHouseholdMembers(fresh.householdMembers);
+    setHouseholdLinks(fresh.householdLinks);
     setNextCursor(fresh.pagination.nextCursor);
     setHasMore(fresh.pagination.hasMore);
     setTotalMatchingCount(fresh.pagination.totalMatchingCount);
@@ -840,6 +868,8 @@ export function TransactionsView({
             const parsed = parseFloat(workUsePercent);
             return Math.max(0, Math.min(100, Number.isFinite(parsed) ? parsed : 100));
           })(),
+          shareInHousehold,
+          householdMemberId: householdMemberId || undefined,
           editReason,
         });
 
@@ -879,6 +909,8 @@ export function TransactionsView({
               const parsed = parseFloat(workUsePercent);
               return Math.max(0, Math.min(100, Number.isFinite(parsed) ? parsed : 100));
             })(),
+            shareInHousehold,
+            householdMemberId: householdMemberId || undefined,
           },
         },
         () =>
@@ -897,6 +929,8 @@ export function TransactionsView({
               const parsed = parseFloat(workUsePercent);
               return Math.max(0, Math.min(100, Number.isFinite(parsed) ? parsed : 100));
             })(),
+            shareInHousehold,
+            householdMemberId: householdMemberId || undefined,
           })
       );
 
@@ -921,6 +955,47 @@ export function TransactionsView({
       } else {
         setModalError(outcome.error || res?.error || "Failed to create transaction.");
       }
+    });
+  };
+
+  const handleToggleHouseholdShare = (tx: TransactionWithLedger) => {
+    const isCurrentlyShared = Boolean(householdLinks[tx.id]);
+    setActionMessage(null);
+    startTransition(async () => {
+      const res = await toggleTransactionHouseholdShareAction({
+        transactionId: tx.id,
+        share: !isCurrentlyShared,
+      });
+      if (!res.success) {
+        setActionMessage({
+          type: "error",
+          text: res.error || "Failed to update Household sharing.",
+        });
+        return;
+      }
+      if (res.potentialDuplicateMatch) {
+        const match = res.potentialDuplicateMatch;
+        const adoptRes = await toggleTransactionHouseholdShareAction({
+          transactionId: tx.id,
+          share: true,
+          adoptEntryId: match.id,
+        });
+        if (adoptRes.success) {
+          await refreshPageData();
+          setActionMessage({
+            type: "success",
+            text: `Linked to existing Household entry "${match.description}" (${fmt(parseFloat(match.amount))}) — no duplicate created.`,
+          });
+        }
+        return;
+      }
+      await refreshPageData();
+      setActionMessage({
+        type: "success",
+        text: isCurrentlyShared
+          ? `Removed "${tx.cleanDescription}" from Household.`
+          : `Shared "${tx.cleanDescription}" with Household.`,
+      });
     });
   };
 
@@ -1448,6 +1523,16 @@ export function TransactionsView({
                                     : ""}
                                 </Badge>
                               )}
+                              {householdLinks[tx.id] && (
+                                <Badge
+                                  variant="outline"
+                                  className="text-[10px] px-2 py-0.5 border-indigo-500/40 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 gap-1"
+                                  title={`Shared in Household (${householdLinks[tx.id].memberName})`}
+                                >
+                                  <Users className="h-2.5 w-2.5" />
+                                  Household
+                                </Badge>
+                              )}
                             </div>
                             {tx.merchant && (
                               <div className="text-[11px] text-muted-foreground">
@@ -1518,6 +1603,28 @@ export function TransactionsView({
                           </TableCell>
                           <TableCell className="text-right whitespace-nowrap">
                             <div className="inline-flex items-center gap-1">
+                              {!isTransferTransaction(tx) && (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  disabled={isPending}
+                                  className={`h-7 px-2 text-[11px] ${
+                                    householdLinks[tx.id]
+                                      ? "text-indigo-600 dark:text-indigo-400 hover:text-indigo-700"
+                                      : "text-muted-foreground hover:text-foreground"
+                                  }`}
+                                  title={
+                                    householdLinks[tx.id]
+                                      ? "Remove from Household"
+                                      : "Share with Household"
+                                  }
+                                  onClick={() => handleToggleHouseholdShare(tx)}
+                                >
+                                  <Users className="h-3 w-3 mr-1" />
+                                  {householdLinks[tx.id] ? "Shared" : "Share"}
+                                </Button>
+                              )}
                               <Button
                                 type="button"
                                 variant="ghost"
@@ -2202,6 +2309,52 @@ export function TransactionsView({
                       className="h-9 text-xs font-mono"
                     />
                   </div>
+                </div>
+              )}
+
+              {/* Share in Household (CoreNest) Toggle */}
+              {txType !== "transfer" && (
+                <div className="pt-2 border-t space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Users className="h-4 w-4 text-indigo-500" />
+                      <div>
+                        <span className="text-xs font-semibold block">
+                          Share in Household
+                        </span>
+                        <span className="text-[10px] text-muted-foreground">
+                          Links to /household without duplicating the transaction
+                        </span>
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      variant={shareInHousehold ? "secondary" : "outline"}
+                      size="sm"
+                      onClick={() => setShareInHousehold((prev) => !prev)}
+                      className="text-xs h-7 shrink-0"
+                    >
+                      {shareInHousehold ? "Shared" : "Not Shared"}
+                    </Button>
+                  </div>
+                  {shareInHousehold && householdMembers.length > 0 && (
+                    <div className="space-y-1">
+                      <Label htmlFor="tx-hh-member">Household Member (Paid / Received By)</Label>
+                      <select
+                        id="tx-hh-member"
+                        value={householdMemberId}
+                        onChange={(e) => setHouseholdMemberId(e.target.value)}
+                        className={SELECT_CLS}
+                      >
+                        {householdMembers.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.name}
+                            {m.isSelf ? " (You)" : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                 </div>
               )}
 

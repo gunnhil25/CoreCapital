@@ -6,6 +6,8 @@ import {
   AccountRecord,
   AuditLogItem,
   CategoryRecord,
+  HouseholdMemberRecord,
+  HouseholdTransactionLinkSummary,
   PaginatedTransactionsQuery,
   PaginatedTransactionsResult,
   store,
@@ -41,6 +43,10 @@ export interface CreateTransactionInput {
   notes?: string;
   taxDeductionCategory?: AtoDeductionCategory | null;
   workUsePercent?: number;
+  shareInHousehold?: boolean;
+  householdMemberId?: string;
+  householdEntryType?: "auto" | "settlement";
+  householdRecipientMemberId?: string;
 }
 
 export interface EditTransactionInput {
@@ -56,6 +62,10 @@ export interface EditTransactionInput {
   notes?: string;
   taxDeductionCategory?: AtoDeductionCategory | null;
   workUsePercent?: number;
+  shareInHousehold?: boolean;
+  householdMemberId?: string;
+  householdEntryType?: "auto" | "settlement";
+  householdRecipientMemberId?: string;
   editReason?: string;
 }
 
@@ -66,6 +76,8 @@ export interface TransactionsPageData {
   auditLogs: AuditLogItem[];
   accounts: AccountRecord[];
   categories: CategoryRecord[];
+  householdMembers: HouseholdMemberRecord[];
+  householdLinks: Record<string, HouseholdTransactionLinkSummary>;
   baseCurrency: string;
   pagination: {
     nextCursor: string | null;
@@ -113,6 +125,7 @@ function revalidateLedgerDependentPaths() {
   revalidatePath("/cash-flow");
   revalidatePath("/subscriptions");
   revalidatePath("/tax");
+  revalidatePath("/household");
   revalidatePath("/");
 }
 
@@ -342,6 +355,14 @@ export async function createTransactionAction(input: CreateTransactionInput) {
     };
 
     await store.addTransaction(newTransaction);
+    if (input.shareInHousehold) {
+      await store.upsertHouseholdLinkForTransaction({
+        transaction: newTransaction,
+        memberId: input.householdMemberId,
+        entryType: input.householdEntryType || "auto",
+        recipientMemberId: input.householdRecipientMemberId || null,
+      });
+    }
     revalidateLedgerDependentPaths();
 
     let ruleSuggestion: LearnOnEditSuggestion | null = null;
@@ -695,6 +716,17 @@ export async function editTransactionAction(input: EditTransactionInput) {
       editReason: effectiveReason,
     });
 
+    if (input.shareInHousehold === true) {
+      await store.upsertHouseholdLinkForTransaction({
+        transaction: replacementTx,
+        memberId: input.householdMemberId,
+        entryType: input.householdEntryType || "auto",
+        recipientMemberId: input.householdRecipientMemberId || null,
+      });
+    } else if (input.shareInHousehold === false) {
+      await store.unlinkHouseholdFromTransaction(replacementTx.id);
+    }
+
     revalidateLedgerDependentPaths();
 
     let ruleSuggestion: LearnOnEditSuggestion | null = null;
@@ -762,7 +794,7 @@ export async function getTransactionsPaginatedAction(
 export async function getTransactionsPageDataAction(options?: {
   limit?: number;
 }): Promise<TransactionsPageData> {
-  const [paginated, auditLogs, accounts, categories, activeUserId] =
+  const [paginated, auditLogs, accounts, categories, householdMembers, activeUserId] =
     await Promise.all([
       store.getTransactionsPaginated({
         limit: options?.limit ?? DEFAULT_TRANSACTIONS_PAGE_SIZE,
@@ -770,6 +802,7 @@ export async function getTransactionsPageDataAction(options?: {
       store.getAuditLogs(),
       store.getAccounts(),
       store.getCategories(),
+      store.getHouseholdMembers(),
       store.getVerifiedSessionUserId(),
     ]);
 
@@ -781,11 +814,17 @@ export async function getTransactionsPageDataAction(options?: {
     deduplicationHash: tx.deduplicationHash || computeFallbackLedgerHash(tx),
   }));
 
+  const householdLinks = await store.getHouseholdLinksByTransactionIds(
+    transactions.map((t) => t.id)
+  );
+
   return {
     transactions,
     auditLogs,
     accounts,
     categories,
+    householdMembers,
+    householdLinks,
     baseCurrency,
     pagination: {
       nextCursor: paginated.nextCursor,
