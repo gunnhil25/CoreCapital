@@ -41,7 +41,7 @@ const TabsContent = React.forwardRef<
   <TabsPrimitive.Content
     ref={ref}
     className={cn(
-      "mt-3 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 data-[state=active]:animate-[cc-tab-in_0.24s_cubic-bezier(0.16,1,0.3,1)_both]",
+      "mt-3 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 data-[state=active]:animate-[cc-tab-in_0.24s_cubic-bezier(0.16,1,0.3,1)_backwards]",
       className
     )}
     {...props}
