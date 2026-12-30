@@ -497,20 +497,21 @@ test.describe.serial("CoreCapital End-to-End UI Flows", () => {
       page.getByRole("heading", { name: /ADF \/ DHA Rent Allowance Calculator/i })
     ).toBeVisible();
 
-    // Default $550/wk 3BR Aircraftman parity
-    await expect(page.getByTestId("ra-val-fortnightly-rent")).toHaveText("$1,100.00");
-    await expect(page.getByTestId("ra-val-ceiling")).toHaveText("$1,184.00");
-    await expect(page.getByTestId("ra-val-contribution")).toHaveText("$647.60");
-    await expect(page.getByTestId("ra-val-allowance")).toHaveText("$452.40");
-    await expect(page.getByTestId("ra-val-out-weekly")).toContainText("$323.80 / wk");
-    await expect(page.getByTestId("ra-val-split-weekly")).toContainText("$161.90 / wk");
+    // Default $1,200/fn 3BR Aircraftman ARF (effective 30/07/2026)
+    await expect(page.getByTestId("ra-val-fortnightly-rent")).toHaveText("$1,200.00");
+    await expect(page.getByTestId("ra-val-ceiling")).toHaveText("$1,328.00");
+    await expect(page.getByTestId("ra-val-lesser")).toHaveText("$1,200.00");
+    await expect(page.getByTestId("ra-val-contribution")).toHaveText("$683.93");
+    await expect(page.getByTestId("ra-val-allowance")).toHaveText("$516.07");
     await expect(page.getByTestId("ra-ceiling-badge")).toContainText("Within Ceiling");
 
-    // Update weekly rent above ceiling ($650/wk -> $1,300 FN > $1,184 FN ceiling)
-    await page.locator("#ra-weekly-rent").fill("650");
-    await expect(page.getByTestId("ra-val-fortnightly-rent")).toHaveText("$1,300.00");
-    await expect(page.getByTestId("ra-val-allowance")).toHaveText("$536.40");
-    await expect(page.getByTestId("ra-val-out-weekly")).toContainText("$381.80 / wk");
+    // Optimizer recommends 2BR election (+$63.39/fn)
+    await expect(page.getByText(/\+\$63\.39\/fn/i)).toBeVisible();
+    await page.getByRole("button", { name: /Apply 2BR Ceiling/i }).click();
+    await expect(page.getByTestId("ra-val-ceiling")).toHaveText("$1,195.00");
+    await expect(page.getByTestId("ra-val-lesser")).toHaveText("$1,195.00");
+    await expect(page.getByTestId("ra-val-contribution")).toHaveText("$615.54");
+    await expect(page.getByTestId("ra-val-allowance")).toHaveText("$579.46");
     await expect(page.getByTestId("ra-ceiling-badge")).toContainText("Above Ceiling");
     await assertNoHorizontalOverflow(page, "/ra-calculator");
   });

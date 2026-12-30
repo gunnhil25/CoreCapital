@@ -22,6 +22,7 @@ import {
   calculateAnnualizedSubscriptionCost,
   getAustralianFinancialYear,
   calculateDhaRentAllowance,
+  compareDhaArf2BrVs3Br,
 } from "@/lib/australian-finance";
 import { buildPostgresClientConfig } from "@/db";
 import {
@@ -2165,38 +2166,49 @@ describe("Smart Rule Suggestions & Automated Ingestion Learning", () => {
     setTestSession(undefined);
   });
 
-  it("calculates ADF/DHA Rent Allowance (RA) accurately across ceilings, contributions & split tenancies", () => {
-    // 1. Default 3BR $550/wk Aircraftman (parity with DHA_RA_Calculator/index.html)
-    const def3 = calculateDhaRentAllowance({
-      weeklyRent: 550,
+  it("calculates ADF/DHA Rent Allowance (RA) accurately against 30/07/2026 Adelaide ARF rates", () => {
+    // 1. Official 3BR ceiling at $1,200/fn ($600/wk) Aircraftman ARF (effective 30/07/2026)
+    const tier3 = calculateDhaRentAllowance({
+      fortnightlyRent: 1200,
       bedrooms: 3,
       splitPeople: 2,
     });
-    expect(def3.fortnightlyRent).toBe(1100);
-    expect(def3.activeCeilingFn).toBe(1184);
-    expect(def3.memberContributionFn).toBe(647.6);
-    expect(def3.applicableRentFn).toBe(1100);
-    expect(def3.allowanceFn).toBe(452.4);
-    expect(def3.outOfPocketWeekly).toBe(323.8);
-    expect(def3.perPersonWeekly).toBe(161.9);
-    expect(def3.isAboveCeiling).toBe(false);
+    expect(tier3.fortnightlyRent).toBe(1200);
+    expect(tier3.weeklyRent).toBe(600);
+    expect(tier3.activeCeilingFn).toBe(1328);
+    expect(tier3.applicableRentFn).toBe(1200);
+    expect(tier3.memberContributionFn).toBe(683.93);
+    expect(tier3.allowanceFn).toBe(516.07);
+    expect(tier3.outOfPocketFn).toBe(683.93);
+    expect(tier3.isAboveCeiling).toBe(false);
 
-    // 2. 2BR above ceiling ($600/wk -> $1,200 FN capped at $1,066 FN ceiling)
-    const over2 = calculateDhaRentAllowance({
-      weeklyRent: 600,
+    // 2. Official 2BR reduced ceiling election (-10%) at $1,200/fn
+    const tier2 = calculateDhaRentAllowance({
+      fortnightlyRent: 1200,
       bedrooms: 2,
       splitPeople: 2,
     });
-    expect(over2.fortnightlyRent).toBe(1200);
-    expect(over2.activeCeilingFn).toBe(1066);
-    expect(over2.memberContributionFn).toBe(582.84);
-    expect(over2.allowanceFn).toBe(483.16);
-    expect(over2.isAboveCeiling).toBe(true);
-    expect(over2.aboveCeilingExcessFn).toBe(134);
-    expect(over2.outOfPocketWeekly).toBe(358.42);
-    expect(over2.perPersonWeekly).toBe(179.21);
+    expect(tier2.fortnightlyRent).toBe(1200);
+    expect(tier2.activeCeilingFn).toBe(1195);
+    expect(tier2.applicableRentFn).toBe(1195);
+    expect(tier2.memberContributionFn).toBe(615.54);
+    expect(tier2.allowanceFn).toBe(579.46);
+    expect(tier2.outOfPocketFn).toBe(620.54);
+    expect(tier2.isAboveCeiling).toBe(true);
+    expect(tier2.aboveCeilingExcessFn).toBe(5);
 
-    // 3. Rent below member contribution -> allowance floors at $0.00
+    // 3. 2BR vs 3BR optimizer recommends 2BR at $1,200/fn and 3BR at $1,328/fn
+    const cmp1200 = compareDhaArf2BrVs3Br({ fortnightlyRent: 1200 });
+    expect(cmp1200.recommendedBedrooms).toBe(2);
+    expect(cmp1200.fortnightlyGain).toBe(63.39);
+    expect(cmp1200.annualGain).toBe(1648.14);
+    expect(cmp1200.breakEvenRentFn).toBe(1263.39);
+
+    const cmp1328 = compareDhaArf2BrVs3Br({ fortnightlyRent: 1328 });
+    expect(cmp1328.recommendedBedrooms).toBe(3);
+    expect(cmp1328.tier3.allowanceFn).toBe(644.07);
+
+    // 4. Rent below member contribution -> allowance floors at $0.00
     const lowRent = calculateDhaRentAllowance({
       weeklyRent: 200,
       bedrooms: 3,
