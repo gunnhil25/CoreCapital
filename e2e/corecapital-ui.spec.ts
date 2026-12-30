@@ -619,4 +619,51 @@ test.describe.serial("CoreCapital End-to-End UI Flows", () => {
     await expect(page.getByText("Ergonomic Desk Setup")).toBeVisible();
     await assertNoHorizontalOverflow(page, "/tax (assets)");
   });
+
+  test("10. Manages Household shared expenses, DHA shared income & settlement on /household", async () => {
+    await page.getByRole("link", { name: "Household", exact: true }).click();
+    await expect(page).toHaveURL(/\/household$/);
+    await expect(
+      page.getByRole("heading", { name: /Household Finance/i })
+    ).toBeVisible();
+    await expect(page.getByText("Settlement Overview")).toBeVisible();
+    await assertNoHorizontalOverflow(page, "/household (entries)");
+
+    // Log a standalone Partner expense (negative outflow)
+    await page.getByRole("button", { name: /Log Household Entry/i }).click();
+    await selectOptionContaining(page.locator("#hh-member"), "Partner");
+    await page.locator("#hh-amount").fill("220.00");
+    await page.locator("#hh-desc").fill("Internet & Water Bill E2E");
+    await page.getByRole("button", { name: "Save Entry" }).click();
+    await expect(page.getByText("Internet & Water Bill E2E")).toBeVisible();
+
+    // Log shared income (DHA Rent Assistance, positive inflow)
+    await page.getByRole("button", { name: /Log Household Entry/i }).click();
+    await page.getByRole("button", { name: /Shared Income/i }).click();
+    await page.locator("#hh-amount").fill("300.00");
+    await page.locator("#hh-desc").fill("DHA RA Top-Up E2E");
+    await page.getByRole("button", { name: "Save Entry" }).click();
+    await expect(page.getByText("DHA RA Top-Up E2E")).toBeVisible();
+
+    // Switch to Analytics tab and confirm charts mount cleanly
+    await page.getByRole("tab", { name: "Analytics" }).click();
+    await expect(
+      page.getByText("6-Month Spending vs. Shared Income")
+    ).toBeVisible();
+    await assertNoHorizontalOverflow(page, "/household (analytics)");
+
+    // Switch to Members & Import tab
+    await page.getByRole("tab", { name: /Members & Import/i }).click();
+    await expect(page.getByText("Import CoreNest Backup (JSON)")).toBeVisible();
+    await assertNoHorizontalOverflow(page, "/household (members)");
+
+    // Verify Household CSV export endpoint
+    const csvRes = await page.request.get("/api/export/csv?type=household");
+    expect(csvRes.status()).toBe(200);
+    const csvText = await csvRes.text();
+    expect(csvText).toContain("Internet & Water Bill E2E");
+    expect(csvText).toContain("-220.00");
+    expect(csvText).toContain("DHA RA Top-Up E2E");
+    expect(csvText).toContain("300.00");
+  });
 });
