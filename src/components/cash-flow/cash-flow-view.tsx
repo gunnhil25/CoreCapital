@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { ModalPortal } from "@/components/ui/modal-portal";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import {
   CashFlowDataPoint,
@@ -672,7 +673,8 @@ export function CashFlowView({ initialData }: CashFlowViewProps) {
 
       {/* Add Scheduled Item Modal */}
       {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 cc-animate-overlay">
+        <ModalPortal>
+        <div className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 cc-animate-overlay">
           <div className="bg-card border rounded-xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 cc-animate-modal">
             <div className="flex items-center justify-between border-b pb-3">
               <div>
@@ -820,6 +822,7 @@ export function CashFlowView({ initialData }: CashFlowViewProps) {
             </form>
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   );

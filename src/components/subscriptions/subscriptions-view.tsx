@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { ModalPortal } from "@/components/ui/modal-portal";
 import {
   Table,
   TableBody,
@@ -495,6 +496,7 @@ export function SubscriptionsView({
 
       {/* Add / Edit Subscription Modal */}
       {isModalOpen && (
+        <ModalPortal>
         <div
           className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4 cc-animate-overlay"
           onClick={(e) => {
@@ -661,6 +663,7 @@ export function SubscriptionsView({
             </form>
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   );

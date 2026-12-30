@@ -38,6 +38,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { ModalPortal } from "@/components/ui/modal-portal";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -1416,6 +1417,7 @@ export function HouseholdView({ initialData }: { initialData: HouseholdWorkspace
 
       {/* Log / Edit Household Entry Modal */}
       {entryModalMode && (
+        <ModalPortal>
         <div
           className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4 cc-animate-overlay"
           onClick={(e) => {
@@ -1650,10 +1652,12 @@ export function HouseholdView({ initialData }: { initialData: HouseholdWorkspace
             </form>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* Link Existing Bank Transaction Modal */}
       {linkModalOpen && (
+        <ModalPortal>
         <div
           className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4 cc-animate-overlay"
           onClick={(e) => {
@@ -1761,6 +1765,7 @@ export function HouseholdView({ initialData }: { initialData: HouseholdWorkspace
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   );

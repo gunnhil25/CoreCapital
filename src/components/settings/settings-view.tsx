@@ -29,6 +29,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { ModalPortal } from "@/components/ui/modal-portal";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -1210,8 +1211,9 @@ export function SettingsView({
 
       {/* Self Reset Confirmation Modal */}
       {selfResetMode && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-card border rounded-xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4">
+        <ModalPortal>
+        <div className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 cc-animate-overlay">
+          <div className="bg-card border rounded-xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 cc-animate-modal">
             <div className="flex items-center gap-2 text-destructive">
               <ShieldAlert className="h-5 w-5 shrink-0" />
               <h3 className="text-base font-bold text-foreground">
@@ -1244,12 +1246,14 @@ export function SettingsView({
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* Admin: Create User Modal */}
       {isCreateOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-card border rounded-xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4">
+        <ModalPortal>
+        <div className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 cc-animate-overlay">
+          <div className="bg-card border rounded-xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 cc-animate-modal">
             <div className="flex items-center justify-between border-b pb-3">
               <h3 className="text-base font-bold">Create User Account</h3>
               <button
@@ -1335,12 +1339,14 @@ export function SettingsView({
             </form>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* Admin: Edit User Modal */}
       {editTarget && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-card border rounded-xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4">
+        <ModalPortal>
+        <div className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 cc-animate-overlay">
+          <div className="bg-card border rounded-xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 cc-animate-modal">
             <div className="flex items-center justify-between border-b pb-3">
               <h3 className="text-base font-bold">Edit User Details</h3>
               <button
@@ -1413,12 +1419,14 @@ export function SettingsView({
             </form>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* Admin: Reset User Password Modal */}
       {passwordTarget && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-card border rounded-xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4">
+        <ModalPortal>
+        <div className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 cc-animate-overlay">
+          <div className="bg-card border rounded-xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 cc-animate-modal">
             <div className="flex items-center justify-between border-b pb-3">
               <h3 className="text-base font-bold">Reset User Password</h3>
               <button
@@ -1458,12 +1466,14 @@ export function SettingsView({
             </form>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* Admin: Reset User Ledger Modal */}
       {resetTarget && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-card border rounded-xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4">
+        <ModalPortal>
+        <div className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 cc-animate-overlay">
+          <div className="bg-card border rounded-xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 cc-animate-modal">
             <div className="flex items-center gap-2 text-amber-500">
               <RotateCcw className="h-5 w-5 shrink-0" />
               <h3 className="text-base font-bold text-foreground">
@@ -1499,12 +1509,14 @@ export function SettingsView({
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* Admin: Delete User Modal */}
       {deleteTarget && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-card border rounded-xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4">
+        <ModalPortal>
+        <div className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 cc-animate-overlay">
+          <div className="bg-card border rounded-xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 cc-animate-modal">
             <div className="flex items-center gap-2 text-destructive">
               <ShieldAlert className="h-5 w-5 shrink-0" />
               <h3 className="text-base font-bold text-foreground">Delete User Account</h3>
@@ -1527,6 +1539,7 @@ export function SettingsView({
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   );

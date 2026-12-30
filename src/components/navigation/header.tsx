@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ModalPortal } from "@/components/ui/modal-portal";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { useOfflineSync } from "@/components/pwa/offline-sync-provider";
 import { clearOfflineClientData } from "@/lib/offline-sync";
@@ -226,6 +227,7 @@ export function Header({ user }: { user: SafeUser }) {
 
       {/* Mobile Navigation Drawer */}
       {mobileMenuOpen && (
+        <ModalPortal>
         <div
           className="fixed inset-0 z-[60] lg:hidden bg-black/60 backdrop-blur-[2px] flex cc-animate-overlay"
           onClick={(e) => {
@@ -296,6 +298,7 @@ export function Header({ user }: { user: SafeUser }) {
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
     </header>
   );

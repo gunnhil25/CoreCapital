@@ -30,6 +30,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { ModalPortal } from "@/components/ui/modal-portal";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Table,
@@ -2056,6 +2057,7 @@ export function TransactionsView({
 
       {/* Create / Edit Transaction Modal */}
       {formMode && (
+        <ModalPortal>
         <div
           className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4 cc-animate-overlay"
           onClick={(e) => {
@@ -2512,10 +2514,12 @@ export function TransactionsView({
             </form>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* Immutable Reversal Modal */}
       {isReversalOpen && targetTxForReversal && (
+        <ModalPortal>
         <div
           className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4 cc-animate-overlay"
           onClick={(e) => {
@@ -2581,6 +2585,7 @@ export function TransactionsView({
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   );

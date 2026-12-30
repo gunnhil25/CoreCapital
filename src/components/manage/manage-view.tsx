@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { ModalPortal } from "@/components/ui/modal-portal";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatCurrency, summarizeAccountNetWorth } from "@/lib/utils";
 import {
@@ -1098,7 +1099,8 @@ export function ManageView({
 
       {/* Create / Edit Category Modal */}
       {catModalMode && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 cc-animate-overlay">
+        <ModalPortal>
+        <div className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 cc-animate-overlay">
           <div className="bg-card border rounded-xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 cc-animate-modal">
             <div className="flex items-center justify-between border-b pb-3">
               <div>
@@ -1234,6 +1236,7 @@ export function ManageView({
             </form>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* Merge / Retire / Delete Category Confirmation Modal */}
@@ -1249,7 +1252,8 @@ export function ManageView({
         );
 
         return (
-          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 cc-animate-overlay">
+          <ModalPortal>
+          <div className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 cc-animate-overlay">
             <div className="bg-card border rounded-xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 cc-animate-modal">
               <div className="flex items-start justify-between border-b pb-3 gap-2">
                 <div>
@@ -1396,12 +1400,14 @@ export function ManageView({
               </div>
             </div>
           </div>
+          </ModalPortal>
         );
       })()}
 
       {/* Create / Edit Account Modal */}
       {accModalMode && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 cc-animate-overlay">
+        <ModalPortal>
+        <div className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 cc-animate-overlay">
           <div className="bg-card border rounded-xl max-w-lg w-full p-5 sm:p-6 shadow-2xl space-y-4 cc-animate-modal">
             <div className="flex items-center justify-between border-b pb-3">
               <div>
@@ -1564,11 +1570,13 @@ export function ManageView({
             </form>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* Delete Account Confirmation Modal */}
       {deleteAccTarget && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 cc-animate-overlay">
+        <ModalPortal>
+        <div className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 cc-animate-overlay">
           <div className="bg-card border rounded-xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 cc-animate-modal">
             <h3 className="text-base font-bold">
               Delete Account &ldquo;{deleteAccTarget.name}&rdquo;?
@@ -1597,6 +1605,7 @@ export function ManageView({
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   );

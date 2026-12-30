@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { ModalPortal } from "@/components/ui/modal-portal";
 import {
   Table,
   TableBody,
@@ -794,7 +795,8 @@ export function RulesView({
 
       {/* Create / Edit Rule Modal */}
       {ruleModalMode && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 cc-animate-overlay">
+        <ModalPortal>
+        <div className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 cc-animate-overlay">
           <div className="bg-card border rounded-xl max-w-lg w-full p-5 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto cc-animate-modal">
             <div className="flex items-center justify-between border-b pb-3">
               <div>
@@ -984,11 +986,13 @@ export function RulesView({
             </form>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* Delete Rule Confirmation Modal */}
       {deleteTarget && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 cc-animate-overlay">
+        <ModalPortal>
+        <div className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 cc-animate-overlay">
           <div className="bg-card border rounded-xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 cc-animate-modal">
             <h3 className="text-base font-bold">
               Delete Rule &ldquo;{deleteTarget.name}&rdquo;?
@@ -1017,6 +1021,7 @@ export function RulesView({
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   );
