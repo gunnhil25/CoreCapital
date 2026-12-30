@@ -9,6 +9,8 @@ import {
   categories,
   classificationRules,
   fhssContributions,
+  householdEntries,
+  householdMembers,
   importBatches,
   ledgerEntries,
   propertyGoals,
@@ -32,6 +34,8 @@ import {
   type CashFlowScheduledItemRecord,
   type CategoryRecord,
   type FhssContributionRecord,
+  type HouseholdEntryRecord,
+  type HouseholdMemberRecord,
   type ImportBatchItem,
   type PropertyGoalConfig,
   type RuleRecord,
@@ -81,6 +85,8 @@ export interface InMemoryStoreState {
   fhssContributions: FhssContributionRecord[];
   taxProfiles: TaxProfileRecord[];
   taxAssets: TaxAssetRecord[];
+  householdMembers: HouseholdMemberRecord[];
+  householdEntries: HouseholdEntryRecord[];
   initializedForTest: boolean;
 }
 
@@ -105,6 +111,8 @@ export const memStore: InMemoryStoreState =
     fhssContributions: [],
     taxProfiles: [],
     taxAssets: [],
+    householdMembers: [],
+    householdEntries: [],
     initializedForTest: false,
   });
 
@@ -122,6 +130,8 @@ export const inMemoryGoalConfigs = memStore.goalConfigs;
 export const inMemoryFhssContributions = memStore.fhssContributions;
 export const inMemoryTaxProfiles = memStore.taxProfiles;
 export const inMemoryTaxAssets = memStore.taxAssets;
+export const inMemoryHouseholdMembers = memStore.householdMembers;
+export const inMemoryHouseholdEntries = memStore.householdEntries;
 
 export function formatLocalIsoDate(date: Date): string {
   const y = date.getFullYear();
@@ -601,6 +611,107 @@ export function createDemoWorkspacePayload(userId: string, preserveLegacyTestIds
     },
   ];
 
+  const nowIso = new Date().toISOString();
+  const selfMemberId = preserveLegacyTestIds ? "hh-mem-self" : crypto.randomUUID();
+  const partnerMemberId = preserveLegacyTestIds ? "hh-mem-partner" : crypto.randomUUID();
+
+  const seededHouseholdMembers: HouseholdMemberRecord[] = [
+    {
+      id: selfMemberId,
+      userId,
+      name: "You",
+      isSelf: true,
+      color: "#6366f1",
+      sortOrder: 0,
+      isActive: true,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    },
+    {
+      id: partnerMemberId,
+      userId,
+      name: "Partner",
+      isSelf: false,
+      color: "#10b981",
+      sortOrder: 10,
+      isActive: true,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    },
+  ];
+
+  const seededHouseholdEntries: HouseholdEntryRecord[] = [
+    {
+      id: preserveLegacyTestIds ? "hh-entry-1" : crypto.randomUUID(),
+      userId,
+      memberId: selfMemberId,
+      memberName: "You",
+      memberColor: "#6366f1",
+      recipientMemberId: null,
+      recipientMemberName: null,
+      categoryId: cat2.id,
+      categoryNameFallback: cat2.name,
+      categoryName: cat2.name,
+      categoryColor: cat2.color,
+      linkedTransactionId: tx2Id,
+      linkedAccountName: acc1.name,
+      entryType: "expense",
+      amount: "-164.20",
+      date: "2026-10-08",
+      description: "Woolworths Unley SA",
+      notes: "Linked from Everyday Checking",
+      status: "active",
+      createdAt: new Date("2026-10-08T14:30:00Z").toISOString(),
+      updatedAt: new Date("2026-10-08T14:30:00Z").toISOString(),
+    },
+    {
+      id: preserveLegacyTestIds ? "hh-entry-2" : crypto.randomUUID(),
+      userId,
+      memberId: partnerMemberId,
+      memberName: "Partner",
+      memberColor: "#10b981",
+      recipientMemberId: null,
+      recipientMemberName: null,
+      categoryId: cat5.id,
+      categoryNameFallback: cat5.name,
+      categoryName: cat5.name,
+      categoryColor: cat5.color,
+      linkedTransactionId: null,
+      linkedAccountName: null,
+      entryType: "expense",
+      amount: "-145.00",
+      date: "2026-10-05",
+      description: "Electricity Bill",
+      notes: "Paid from partner account",
+      status: "active",
+      createdAt: new Date("2026-10-05T11:00:00Z").toISOString(),
+      updatedAt: new Date("2026-10-05T11:00:00Z").toISOString(),
+    },
+    {
+      id: preserveLegacyTestIds ? "hh-entry-3" : crypto.randomUUID(),
+      userId,
+      memberId: selfMemberId,
+      memberName: "You",
+      memberColor: "#6366f1",
+      recipientMemberId: null,
+      recipientMemberName: null,
+      categoryId: cat1.id,
+      categoryNameFallback: "DHA Rent Assistance",
+      categoryName: "DHA Rent Assistance",
+      categoryColor: "#10b981",
+      linkedTransactionId: null,
+      linkedAccountName: null,
+      entryType: "income",
+      amount: "420.00",
+      date: "2026-10-02",
+      description: "DHA Rent Assistance",
+      notes: "Shared housing allowance",
+      status: "active",
+      createdAt: new Date("2026-10-02T09:00:00Z").toISOString(),
+      updatedAt: new Date("2026-10-02T09:00:00Z").toISOString(),
+    },
+  ];
+
   return {
     seededCategories,
     seededAccounts,
@@ -612,6 +723,8 @@ export function createDemoWorkspacePayload(userId: string, preserveLegacyTestIds
     seededCashFlowItems,
     seededGoal,
     seededFhss,
+    seededHouseholdMembers,
+    seededHouseholdEntries,
   };
 }
 
@@ -667,6 +780,30 @@ export function createCleanWorkspacePayload(userId: string) {
     seededCategories,
     seededAccounts,
     seededRules,
+    seededHouseholdMembers: [
+      {
+        id: crypto.randomUUID(),
+        userId,
+        name: "You",
+        isSelf: true,
+        color: "#6366f1",
+        sortOrder: 0,
+        isActive: true,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+      {
+        id: crypto.randomUUID(),
+        userId,
+        name: "Partner",
+        isSelf: false,
+        color: "#10b981",
+        sortOrder: 10,
+        isActive: true,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+    ] as HouseholdMemberRecord[],
   };
 }
 
@@ -687,6 +824,8 @@ export function seedInMemoryWorkspace(
     inMemoryCashFlowItems.push(...demo.seededCashFlowItems);
     inMemoryGoalConfigs.set(userId, demo.seededGoal);
     inMemoryFhssContributions.push(...demo.seededFhss);
+    inMemoryHouseholdMembers.push(...demo.seededHouseholdMembers);
+    inMemoryHouseholdEntries.push(...demo.seededHouseholdEntries);
     inMemoryAuditLogs.push({
       id: crypto.randomUUID(),
       userId,
@@ -701,6 +840,7 @@ export function seedInMemoryWorkspace(
     inMemoryCategories.push(...clean.seededCategories);
     inMemoryAccounts.push(...clean.seededAccounts);
     inMemoryRules.push(...clean.seededRules);
+    inMemoryHouseholdMembers.push(...clean.seededHouseholdMembers);
   }
 }
 
@@ -931,6 +1071,42 @@ export async function seedDbWorkspace(userId: string, seedMode: "clean" | "demo"
         }))
       );
     }
+
+    if (demo.seededHouseholdMembers.length > 0) {
+      await db.insert(householdMembers).values(
+        demo.seededHouseholdMembers.map((m) => ({
+          id: toUuid(m.id),
+          userId: dbUserId,
+          name: m.name,
+          isSelf: m.isSelf,
+          color: m.color,
+          sortOrder: m.sortOrder,
+          isActive: m.isActive,
+        }))
+      );
+    }
+
+    if (demo.seededHouseholdEntries.length > 0) {
+      await db.insert(householdEntries).values(
+        demo.seededHouseholdEntries.map((e) => ({
+          id: toUuid(e.id),
+          userId: dbUserId,
+          memberId: toUuid(e.memberId),
+          recipientMemberId: e.recipientMemberId ? toUuid(e.recipientMemberId) : null,
+          categoryId: e.categoryId ? toUuid(e.categoryId) : null,
+          categoryNameFallback: e.categoryNameFallback ?? null,
+          linkedTransactionId: e.linkedTransactionId ? toUuid(e.linkedTransactionId) : null,
+          entryType: e.entryType,
+          amount: e.amount,
+          date: e.date,
+          description: e.description,
+          notes: e.notes ?? null,
+          status: e.status,
+          createdAt: new Date(e.createdAt),
+          updatedAt: new Date(e.updatedAt),
+        }))
+      );
+    }
   } else {
     const clean = createCleanWorkspacePayload(dbUserId);
     await db.insert(categories).values(
@@ -979,6 +1155,20 @@ export async function seedDbWorkspace(userId: string, seedMode: "clean" | "demo"
         matchCount: r.matchCount,
       }))
     );
+
+    if (clean.seededHouseholdMembers.length > 0) {
+      await db.insert(householdMembers).values(
+        clean.seededHouseholdMembers.map((m) => ({
+          id: toUuid(m.id),
+          userId: dbUserId,
+          name: m.name,
+          isSelf: m.isSelf,
+          color: m.color,
+          sortOrder: m.sortOrder,
+          isActive: m.isActive,
+        }))
+      );
+    }
   }
 }
 
@@ -999,6 +1189,8 @@ export function wipeInMemoryUserWorkspace(userId: string): void {
   removeMatching(inMemoryFhssContributions);
   removeMatching(inMemoryTaxProfiles);
   removeMatching(inMemoryTaxAssets);
+  removeMatching(inMemoryHouseholdEntries);
+  removeMatching(inMemoryHouseholdMembers);
   removeMatching(inMemoryRules);
   removeMatching(inMemoryAccounts);
   removeMatching(inMemoryCategories);
@@ -1017,6 +1209,8 @@ export async function wipeDbUserWorkspace(userId: string): Promise<void> {
   await db.delete(fhssContributions).where(eq(fhssContributions.userId, dbUserId));
   await db.delete(taxProfiles).where(eq(taxProfiles.userId, dbUserId));
   await db.delete(taxAssets).where(eq(taxAssets.userId, dbUserId));
+  await db.delete(householdEntries).where(eq(householdEntries.userId, dbUserId));
+  await db.delete(householdMembers).where(eq(householdMembers.userId, dbUserId));
   await db.delete(classificationRules).where(eq(classificationRules.userId, dbUserId));
   await db.delete(accounts).where(eq(accounts.userId, dbUserId));
   await db.delete(categories).where(eq(categories.userId, dbUserId));

@@ -5,6 +5,7 @@ import { ledgerRepo } from "./store/ledger-repo";
 import { rulesRepo } from "./store/rules-repo";
 import { budgetsPlanningRepo } from "./store/budgets-planning-repo";
 import { taxRepo } from "./store/tax-repo";
+import { householdRepo } from "./store/household-repo";
 import { backupsSyncRepo } from "./store/backups-sync-repo";
 
 export * from "./store/types";
@@ -18,5 +19,6 @@ export const store = {
   ...rulesRepo,
   ...budgetsPlanningRepo,
   ...taxRepo,
+  ...householdRepo,
   ...backupsSyncRepo,
 };

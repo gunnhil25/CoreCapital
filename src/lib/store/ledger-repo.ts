@@ -12,6 +12,10 @@ import {
 import { isAtoDeductionCategory } from "../australian-tax";
 import { isDbReady } from "./db-lifecycle";
 import {
+  syncHouseholdOnTransactionEdit,
+  syncHouseholdOnTransactionReversal,
+} from "./household-repo";
+import {
   applyInMemoryAccountBalanceDelta,
   inMemoryAuditLogs,
   inMemoryBatches,
@@ -843,6 +847,11 @@ export const ledgerRepo = {
           reason: reversalTx.reversalReason || "Transaction reversal",
           timestamp: new Date(reversalTx.createdAt),
         });
+        await syncHouseholdOnTransactionReversal(
+          originalTransactionId,
+          reversalTx.userId,
+          trx
+        );
       });
       return;
     }
@@ -857,6 +866,7 @@ export const ledgerRepo = {
     orig.status = "reversed";
     inMemoryTransactions.unshift(reversalTx);
     applyInMemoryAccountBalanceDelta(reversalTx.userId, reversalTx.accountId, reversalTx.amount);
+    await syncHouseholdOnTransactionReversal(originalTransactionId, reversalTx.userId);
     inMemoryAuditLogs.unshift({
       id: crypto.randomUUID(),
       userId: reversalTx.userId,
@@ -921,6 +931,7 @@ export const ledgerRepo = {
           reason: editReason,
           timestamp: new Date(replacementTx.createdAt),
         });
+        await syncHouseholdOnTransactionEdit(originalTransactionId, replacementTx, trx);
       });
       return;
     }
@@ -952,6 +963,7 @@ export const ledgerRepo = {
       replacementTx.accountId,
       replacementTx.amount
     );
+    await syncHouseholdOnTransactionEdit(originalTransactionId, replacementTx);
     inMemoryAuditLogs.unshift({
       id: crypto.randomUUID(),
       userId: replacementTx.userId,

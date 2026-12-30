@@ -362,3 +362,51 @@ export interface TaxAssetRecord {
   description: string;
   notes: string | null;
 }
+
+export type HouseholdEntryType = "expense" | "income" | "settlement";
+
+export interface HouseholdMemberRecord {
+  id: string;
+  userId: string;
+  name: string;
+  isSelf: boolean;
+  color: string;
+  sortOrder: number;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface HouseholdEntryRecord {
+  id: string;
+  userId: string;
+  memberId: string;
+  memberName?: string;
+  memberColor?: string;
+  recipientMemberId?: string | null;
+  recipientMemberName?: string | null;
+  categoryId?: string | null;
+  categoryNameFallback?: string | null;
+  categoryName?: string;
+  categoryColor?: string;
+  linkedTransactionId?: string | null;
+  linkedAccountName?: string | null;
+  entryType: HouseholdEntryType;
+  amount: string; // CoreCapital sign: negative = expense/settlement, positive = income
+  date: string; // YYYY-MM-DD
+  description: string;
+  notes?: string | null;
+  status: "active" | "reversed";
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface HouseholdTransactionLinkSummary {
+  entryId: string;
+  transactionId: string;
+  memberId: string;
+  memberName: string;
+  entryType: HouseholdEntryType;
+  recipientMemberId?: string | null;
+  amount: string;
+}
