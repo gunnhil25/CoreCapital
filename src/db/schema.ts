@@ -576,6 +576,67 @@ export const taxAssets = pgTable(
 );
 
 // ============================================================================
+// 19. HOUSEHOLD MEMBERS (CoreNest Shared Spend & Settlement Tracking)
+// ============================================================================
+export const householdMembers = pgTable(
+  "household_members",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .references(() => users.id, { onDelete: "cascade" })
+      .notNull(),
+    name: varchar("name", { length: 100 }).notNull(),
+    isSelf: boolean("is_self").default(false).notNull(),
+    color: varchar("color", { length: 30 }).default("#6366f1").notNull(),
+    sortOrder: integer("sort_order").default(0).notNull(),
+    isActive: boolean("is_active").default(true).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("household_members_user_idx").on(table.userId)]
+);
+
+// ============================================================================
+// 20. HOUSEHOLD ENTRIES (Shared Expenses, Income & Settlements - Linked or Standalone)
+// ============================================================================
+export const householdEntries = pgTable(
+  "household_entries",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .references(() => users.id, { onDelete: "cascade" })
+      .notNull(),
+    memberId: uuid("member_id")
+      .references(() => householdMembers.id, { onDelete: "cascade" })
+      .notNull(),
+    recipientMemberId: uuid("recipient_member_id").references(() => householdMembers.id, {
+      onDelete: "set null",
+    }),
+    categoryId: uuid("category_id").references(() => categories.id, { onDelete: "set null" }),
+    categoryNameFallback: varchar("category_name_fallback", { length: 100 }),
+    linkedTransactionId: uuid("linked_transaction_id").references(() => transactions.id, {
+      onDelete: "set null",
+    }),
+    entryType: varchar("entry_type", { length: 20 }).default("expense").notNull(), // 'expense' | 'income' | 'settlement'
+    amount: numeric("amount", { precision: 12, scale: 2 }).notNull(), // CoreCapital sign: negative = expense/settlement, positive = income
+    date: date("date", { mode: "string" }).notNull(),
+    description: text("description").notNull(),
+    notes: text("notes"),
+    status: varchar("status", { length: 20 }).default("active").notNull(), // 'active' | 'reversed'
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("household_entries_user_date_idx").on(table.userId, table.date),
+    index("household_entries_member_idx").on(table.memberId),
+    uniqueIndex("household_entries_linked_tx_uidx").on(
+      table.userId,
+      table.linkedTransactionId
+    ),
+  ]
+);
+
+// ============================================================================
 // RELATIONS DEFINITIONS (Drizzle ORM Query API)
 // ============================================================================
 export const usersRelations = relations(users, ({ many, one }) => ({
@@ -592,6 +653,8 @@ export const usersRelations = relations(users, ({ many, one }) => ({
   openBankingConnections: many(openBankingConnections),
   taxProfiles: many(taxProfiles),
   taxAssets: many(taxAssets),
+  householdMembers: many(householdMembers),
+  householdEntries: many(householdEntries),
 }));
 
 export const accountsRelations = relations(accounts, ({ one, many }) => ({
@@ -771,5 +834,39 @@ export const taxAssetsRelations = relations(taxAssets, ({ one }) => ({
   user: one(users, {
     fields: [taxAssets.userId],
     references: [users.id],
+  }),
+}));
+
+export const householdMembersRelations = relations(householdMembers, ({ one, many }) => ({
+  user: one(users, {
+    fields: [householdMembers.userId],
+    references: [users.id],
+  }),
+  entriesPaid: many(householdEntries, { relationName: "householdPayer" }),
+  entriesReceived: many(householdEntries, { relationName: "householdRecipient" }),
+}));
+
+export const householdEntriesRelations = relations(householdEntries, ({ one }) => ({
+  user: one(users, {
+    fields: [householdEntries.userId],
+    references: [users.id],
+  }),
+  member: one(householdMembers, {
+    fields: [householdEntries.memberId],
+    references: [householdMembers.id],
+    relationName: "householdPayer",
+  }),
+  recipientMember: one(householdMembers, {
+    fields: [householdEntries.recipientMemberId],
+    references: [householdMembers.id],
+    relationName: "householdRecipient",
+  }),
+  category: one(categories, {
+    fields: [householdEntries.categoryId],
+    references: [categories.id],
+  }),
+  linkedTransaction: one(transactions, {
+    fields: [householdEntries.linkedTransactionId],
+    references: [transactions.id],
   }),
 }));

@@ -43,6 +43,13 @@
       "when": 1797901758578,
       "tag": "0005_scalability_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798624607871,
+      "tag": "0006_household_finance",
+      "breakpoints": true
     }
   ]
 }
