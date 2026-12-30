@@ -11,6 +11,7 @@ const ALLOWED_TYPES: CsvExportType[] = [
   "budgets",
   "subscriptions",
   "cashflow",
+  "household",
 ];
 
 export async function GET(request: Request) {
@@ -23,13 +24,15 @@ export async function GET(request: Request) {
   const rawType = (url.searchParams.get("type") || "transactions") as CsvExportType;
   const type: CsvExportType = ALLOWED_TYPES.includes(rawType) ? rawType : "transactions";
 
-  const [accounts, transactions, budgets, subscriptions, cashFlowItems] = await Promise.all([
-    store.getAllAccounts(userId),
-    store.getTransactions(undefined, userId),
-    store.getBudgets(userId),
-    store.getSubscriptions(userId),
-    store.getCashFlowScheduledItems(userId),
-  ]);
+  const [accounts, transactions, budgets, subscriptions, cashFlowItems, householdEntries] =
+    await Promise.all([
+      store.getAllAccounts(userId),
+      store.getTransactions(undefined, userId),
+      store.getBudgets(userId),
+      store.getSubscriptions(userId),
+      store.getCashFlowScheduledItems(userId),
+      type === "household" ? store.getHouseholdEntries(userId) : Promise.resolve([]),
+    ]);
 
   const csv = buildCsvExport({
     type,
@@ -38,6 +41,7 @@ export async function GET(request: Request) {
     budgets,
     subscriptions,
     cashFlowItems,
+    householdEntries,
   });
 
   const dateTag = new Date().toISOString().slice(0, 10);

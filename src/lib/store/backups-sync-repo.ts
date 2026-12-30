@@ -9,6 +9,8 @@ import {
   categories,
   classificationRules,
   fhssContributions,
+  householdEntries,
+  householdMembers,
   ledgerEntries,
   subscriptions,
   transactions,
@@ -44,6 +46,8 @@ import {
   inMemoryCategories,
   inMemoryFhssContributions,
   inMemoryGoalConfigs,
+  inMemoryHouseholdEntries,
+  inMemoryHouseholdMembers,
   inMemoryRules,
   inMemorySubscriptions,
   inMemoryTaxAssets,
@@ -55,6 +59,7 @@ import {
 } from "./memory";
 import { rulesRepo } from "./rules-repo";
 import { taxRepo } from "./tax-repo";
+import { householdRepo } from "./household-repo";
 import { toUuid, type TransactionWithLedger } from "./types";
 import { getUserById, resolveActiveUserId } from "./users-repo";
 
@@ -118,6 +123,8 @@ export const backupsSyncRepo = {
       allFhss,
       allTaxProfiles,
       allTaxAssets,
+      allHouseholdMembers,
+      allHouseholdEntries,
     ] = await Promise.all([
       getUserById(userId),
       getAllAccounts(userId),
@@ -131,6 +138,8 @@ export const backupsSyncRepo = {
       getFhssContributions(userId),
       taxRepo.getAllTaxProfiles(userId),
       taxRepo.getTaxAssets(userId),
+      householdRepo.getHouseholdMembers(userId),
+      householdRepo.getHouseholdEntries(userId, { includeReversed: true }),
     ]);
 
     return {
@@ -148,6 +157,8 @@ export const backupsSyncRepo = {
       fhssContributions: allFhss,
       taxProfiles: allTaxProfiles,
       taxAssets: allTaxAssets,
+      householdMembers: allHouseholdMembers,
+      householdEntries: allHouseholdEntries,
     };
   },
 
@@ -490,6 +501,62 @@ export const backupsSyncRepo = {
         }
       }
 
+      if (Array.isArray(payload.householdMembers)) {
+        const existingMembers =
+          mode === "merge" ? await householdRepo.getHouseholdMembers(userId) : [];
+        const existingMemberIds = new Set(existingMembers.map((m) => toUuid(m.id)));
+        for (const m of payload.householdMembers) {
+          const dbMemId = toUuid(m.id);
+          if (mode === "merge" && existingMemberIds.has(dbMemId)) continue;
+          await db
+            .insert(householdMembers)
+            .values({
+              id: dbMemId,
+              userId: dbUserId,
+              name: m.name,
+              isSelf: Boolean(m.isSelf),
+              color: m.color || "#6366f1",
+              sortOrder: m.sortOrder ?? 0,
+              isActive: m.isActive ?? true,
+            })
+            .onConflictDoNothing();
+          existingMemberIds.add(dbMemId);
+        }
+      }
+
+      if (Array.isArray(payload.householdEntries)) {
+        const existingHh =
+          mode === "merge"
+            ? await householdRepo.getHouseholdEntries(userId, { includeReversed: true })
+            : [];
+        const existingHhIds = new Set(existingHh.map((e) => toUuid(e.id)));
+        for (const e of payload.householdEntries) {
+          const dbEntryId = toUuid(e.id);
+          if (mode === "merge" && existingHhIds.has(dbEntryId)) continue;
+          await db
+            .insert(householdEntries)
+            .values({
+              id: dbEntryId,
+              userId: dbUserId,
+              memberId: toUuid(e.memberId),
+              recipientMemberId: e.recipientMemberId ? toUuid(e.recipientMemberId) : null,
+              categoryId: resolveDbCatId(e.categoryId),
+              categoryNameFallback: e.categoryNameFallback || e.categoryName || null,
+              linkedTransactionId:
+                e.linkedTransactionId && existingTxIds.has(toUuid(e.linkedTransactionId))
+                  ? toUuid(e.linkedTransactionId)
+                  : null,
+              entryType: e.entryType || "expense",
+              amount: e.amount,
+              date: e.date,
+              description: e.description,
+              notes: e.notes || null,
+              status: e.status || "active",
+            })
+            .onConflictDoNothing();
+        }
+      }
+
       await db.insert(auditLogs).values({
         id: crypto.randomUUID(),
         userId: dbUserId,
@@ -655,6 +722,31 @@ export const backupsSyncRepo = {
       for (const ta of payload.taxAssets) {
         if (mode === "merge" && existingAssetIds.has(ta.id)) continue;
         inMemoryTaxAssets.push({ ...ta, userId });
+      }
+    }
+
+    if (Array.isArray(payload.householdMembers)) {
+      const existingMemIds = new Set(
+        inMemoryHouseholdMembers.filter((m) => m.userId === userId).map((m) => m.id)
+      );
+      for (const m of payload.householdMembers) {
+        if (mode === "merge" && existingMemIds.has(m.id)) continue;
+        inMemoryHouseholdMembers.push({ ...m, userId });
+        existingMemIds.add(m.id);
+      }
+    }
+
+    if (Array.isArray(payload.householdEntries)) {
+      const existingHhIds = new Set(
+        inMemoryHouseholdEntries.filter((e) => e.userId === userId).map((e) => e.id)
+      );
+      for (const e of payload.householdEntries) {
+        if (mode === "merge" && existingHhIds.has(e.id)) continue;
+        inMemoryHouseholdEntries.push({
+          ...e,
+          userId,
+          categoryId: resolveMemCatId(e.categoryId),
+        });
       }
     }
 
@@ -835,6 +927,15 @@ export const backupsSyncRepo = {
       };
 
       await addTransaction(newTx);
+      if (p.shareInHousehold) {
+        await householdRepo.upsertHouseholdLinkForTransaction(
+          {
+            transaction: newTx,
+            memberId: p.householdMemberId,
+          },
+          userId
+        );
+      }
       existingTxIds.add(txId);
       syncedIds.push(mut.mutationId);
     }

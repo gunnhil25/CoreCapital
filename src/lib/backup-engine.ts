@@ -6,6 +6,8 @@ import type {
   CashFlowScheduledItemRecord,
   CategoryRecord,
   FhssContributionRecord,
+  HouseholdEntryRecord,
+  HouseholdMemberRecord,
   PropertyGoalConfig,
   RuleRecord,
   SubscriptionItem,
@@ -74,6 +76,8 @@ export interface CoreCapitalBackupPayload {
   fhssContributions: FhssContributionRecord[];
   taxProfiles?: TaxProfileRecord[];
   taxAssets?: TaxAssetRecord[];
+  householdMembers?: HouseholdMemberRecord[];
+  householdEntries?: HouseholdEntryRecord[];
 }
 
 export interface ServerSnapshotMeta {
@@ -100,6 +104,8 @@ export interface OfflineSyncMutation {
     notes?: string;
     taxDeductionCategory?: AtoDeductionCategory | null;
     workUsePercent?: number;
+    shareInHousehold?: boolean;
+    householdMemberId?: string;
   };
 }
 
@@ -109,7 +115,8 @@ export type CsvExportType =
   | "accounts"
   | "budgets"
   | "subscriptions"
-  | "cashflow";
+  | "cashflow"
+  | "household";
 
 const g = globalThis as typeof globalThis & {
   __coreCapitalMemorySnapshots?: Map<string, string>;
@@ -208,6 +215,12 @@ export function validateBackupPayload(raw: unknown): CoreCapitalBackupPayload {
     taxAssets: Array.isArray(obj.taxAssets)
       ? (obj.taxAssets as TaxAssetRecord[])
       : [],
+    householdMembers: Array.isArray(obj.householdMembers)
+      ? (obj.householdMembers as HouseholdMemberRecord[])
+      : [],
+    householdEntries: Array.isArray(obj.householdEntries)
+      ? (obj.householdEntries as HouseholdEntryRecord[])
+      : [],
   };
 }
 
@@ -223,9 +236,39 @@ export function buildCsvExport(params: {
   budgets: BudgetItem[];
   subscriptions: SubscriptionItem[];
   cashFlowItems: CashFlowScheduledItemRecord[];
+  householdEntries?: HouseholdEntryRecord[];
 }): string {
-  const { type, accounts, transactions, budgets, subscriptions, cashFlowItems } = params;
+  const {
+    type,
+    accounts,
+    transactions,
+    budgets,
+    subscriptions,
+    cashFlowItems,
+    householdEntries = [],
+  } = params;
   const accountMap = new Map(accounts.map((a) => [a.id, a.name]));
+
+  if (type === "household") {
+    const header =
+      "Date,Type,Description,Category,Member,Recipient,Amount,Linked_Bank_Tx,Notes";
+    const rows = householdEntries.map((e) =>
+      [
+        e.date,
+        e.entryType,
+        e.description,
+        e.categoryName || e.categoryNameFallback || "Uncategorized",
+        e.memberName || "",
+        e.recipientMemberName || "",
+        parseFloat(e.amount).toFixed(2),
+        e.linkedTransactionId || "",
+        e.notes || "",
+      ]
+        .map(csvCell)
+        .join(",")
+    );
+    return [header, ...rows].join("\n");
+  }
 
   if (type === "accounts") {
     const header = "Name,Institution,Type,Last4,Currency,Balance,Offset,Interest_Rate_Pct,Active";
