@@ -3,6 +3,7 @@ import { getAuthStatusAction } from "@/actions/auth";
 import { getAccountsAction, getCategoriesAction } from "@/actions/transactions";
 import { getImportBatchesAction } from "@/actions/csv-parser";
 import { getRuleSuggestionsAction } from "@/actions/rules";
+import { store } from "@/lib/store";
 import { IngestView } from "@/components/ingest/ingest-view";
 
 export const dynamic = "force-dynamic";
@@ -12,12 +13,14 @@ export default async function IngestPage() {
   if (!initialized) redirect("/setup");
   if (!user) redirect("/login");
 
-  const [accounts, batches, categories, initialSuggestions] = await Promise.all([
-    getAccountsAction(),
-    getImportBatchesAction(),
-    getCategoriesAction(),
-    getRuleSuggestionsAction(),
-  ]);
+  const [accounts, batches, categories, initialSuggestions, householdMembers] =
+    await Promise.all([
+      getAccountsAction(),
+      getImportBatchesAction(),
+      getCategoriesAction(),
+      getRuleSuggestionsAction(),
+      store.getHouseholdMembers(),
+    ]);
 
   return (
     <IngestView
@@ -25,6 +28,7 @@ export default async function IngestPage() {
       batches={batches}
       categories={categories}
       initialSuggestions={initialSuggestions}
+      householdMembers={householdMembers}
     />
   );
 }

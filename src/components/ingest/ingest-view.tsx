@@ -19,6 +19,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { SpreadsheetMapperPanel } from "@/components/ingest/spreadsheet-mapper-panel";
 import {
   Table,
   TableBody,
@@ -64,6 +66,7 @@ interface IngestViewProps {
     sortOrder?: number;
   }>;
   initialSuggestions?: RuleSuggestion[];
+  householdMembers?: Array<{ id: string; name: string; isSelf: boolean }>;
 }
 
 export function IngestView({
@@ -71,6 +74,7 @@ export function IngestView({
   batches: initialBatches,
   categories = [],
   initialSuggestions = [],
+  householdMembers = [],
 }: IngestViewProps) {
   const router = useRouter();
   const orderedCategories = useMemo(
@@ -254,13 +258,24 @@ export function IngestView({
       {/* Title */}
       <div className="space-y-1">
         <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
-          Import Bank Statements
+          Import Bank Statements &amp; Spreadsheets
         </h1>
         <p className="text-xs sm:text-sm text-muted-foreground">
-          Upload Australian bank CSV exports with automatic duplicate detection and smart rule tagging
+          Upload Australian bank CSV exports or map custom Excel / Google Sheets files with automatic duplicate detection
         </p>
       </div>
 
+      <Tabs defaultValue="bank_csv" className="space-y-4">
+        <TabsList className="bg-muted/60 p-1">
+          <TabsTrigger value="bank_csv" className="text-xs">
+            Bank Statement CSV
+          </TabsTrigger>
+          <TabsTrigger value="custom_mapper" className="text-xs">
+            Custom Spreadsheet Mapper
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="bank_csv" className="space-y-6 mt-0">
       {/* Upload & Configuration Card */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <Card className="lg:col-span-2 border-border/60">
@@ -463,6 +478,25 @@ export function IngestView({
           </CardContent>
         </Card>
       </div>
+        </TabsContent>
+
+        <TabsContent value="custom_mapper" className="mt-0">
+          <SpreadsheetMapperPanel
+            accounts={accounts}
+            householdMembers={householdMembers}
+            onImportComplete={(res) => {
+              setImportResult(res);
+              if (res.success) {
+                if (res.batches) setBatches(res.batches);
+                if (res.suggestions && res.suggestions.length > 0) {
+                  setSuggestions(res.suggestions);
+                  setDismissedIds([]);
+                }
+              }
+            }}
+          />
+        </TabsContent>
+      </Tabs>
 
       {/* Result Notification Banner */}
       {importResult && (
@@ -487,6 +521,17 @@ export function IngestView({
                       Statement Ingestion Complete!
                     </span>{" "}
                     Successfully imported <strong>{importResult.importedCount}</strong> rows.{" "}
+                    {(importResult.createdCategoriesCount ?? 0) > 0 && (
+                      <span>
+                        Created <strong>{importResult.createdCategoriesCount}</strong> new categor
+                        {importResult.createdCategoriesCount === 1 ? "y" : "ies"}.{" "}
+                      </span>
+                    )}
+                    {(importResult.householdLinkedCount ?? 0) > 0 && (
+                      <span className="text-indigo-600 dark:text-indigo-400">
+                        Linked <strong>{importResult.householdLinkedCount}</strong> row(s) to Household.{" "}
+                      </span>
+                    )}
                     {importResult.duplicateCount && importResult.duplicateCount > 0 ? (
                       <span className="text-amber-600 dark:text-amber-400">
                         Skipped {importResult.duplicateCount} duplicate records.
