@@ -14,6 +14,7 @@ import {
   SlidersHorizontal,
   PieChart,
   Settings,
+  Users,
   WalletCards,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -27,6 +28,7 @@ export const navItems = [
       { name: "Dashboard", href: "/", icon: LayoutDashboard },
       { name: "Accounts & Categories", href: "/accounts", icon: WalletCards },
       { name: "Transactions & Ledger", href: "/transactions", icon: Receipt },
+      { name: "Household", href: "/household", icon: Users },
       { name: "Import Statements", href: "/ingest", icon: UploadCloud },
     ],
   },

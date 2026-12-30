@@ -27,6 +27,7 @@ const ROUTE_TITLES: Record<string, string> = {
   "/": "Overview",
   "/accounts": "Accounts & Categories",
   "/transactions": "Transactions",
+  "/household": "Household",
   "/ingest": "Import Statements",
   "/budgets": "Budgets",
   "/subscriptions": "Subscriptions",
