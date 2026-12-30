@@ -210,11 +210,13 @@ function filterTransactionsInMemory(
 
 export async function insertDbTransactionWithLedger(
   trx: DbTransactionExecutor,
-  tx: TransactionWithLedger
+  tx: TransactionWithLedger,
+  options?: { updateAccountBalance?: boolean }
 ): Promise<{ dbTxId: string; dbUserId: string; dbAccountId: string }> {
   const dbTxId = toUuid(tx.id);
   const dbUserId = toUuid(tx.userId);
   const dbAccountId = toUuid(tx.accountId);
+  const shouldUpdateBalance = options?.updateAccountBalance !== false;
 
   await trx.insert(transactions).values({
     id: dbTxId,
@@ -259,13 +261,15 @@ export async function insertDbTransactionWithLedger(
     );
   }
 
-  await trx
-    .update(accounts)
-    .set({
-      currentBalance: sql`${accounts.currentBalance} + ${tx.amount}::numeric`,
-      updatedAt: new Date(),
-    })
-    .where(eq(accounts.id, dbAccountId));
+  if (shouldUpdateBalance) {
+    await trx
+      .update(accounts)
+      .set({
+        currentBalance: sql`${accounts.currentBalance} + ${tx.amount}::numeric`,
+        updatedAt: new Date(),
+      })
+      .where(eq(accounts.id, dbAccountId));
+  }
 
   return { dbTxId, dbUserId, dbAccountId };
 }
@@ -811,8 +815,9 @@ export const ledgerRepo = {
   reverseTransactionImmutably: async (params: {
     originalTransactionId: string;
     reversalTx: TransactionWithLedger;
+    preserveAccountBalance?: boolean;
   }): Promise<void> => {
-    const { originalTransactionId, reversalTx } = params;
+    const { originalTransactionId, reversalTx, preserveAccountBalance = false } = params;
 
     if (await isDbReady()) {
       const dbOrigId = toUuid(originalTransactionId);
@@ -836,7 +841,9 @@ export const ledgerRepo = {
           throw new Error("This transaction has already been reversed.");
         }
 
-        const revInserted = await insertDbTransactionWithLedger(trx, reversalTx);
+        const revInserted = await insertDbTransactionWithLedger(trx, reversalTx, {
+          updateAccountBalance: !preserveAccountBalance,
+        });
         await trx.insert(auditLogs).values({
           id: crypto.randomUUID(),
           userId: revInserted.dbUserId,
@@ -865,7 +872,13 @@ export const ledgerRepo = {
 
     orig.status = "reversed";
     inMemoryTransactions.unshift(reversalTx);
-    applyInMemoryAccountBalanceDelta(reversalTx.userId, reversalTx.accountId, reversalTx.amount);
+    if (!preserveAccountBalance) {
+      applyInMemoryAccountBalanceDelta(
+        reversalTx.userId,
+        reversalTx.accountId,
+        reversalTx.amount
+      );
+    }
     await syncHouseholdOnTransactionReversal(originalTransactionId, reversalTx.userId);
     inMemoryAuditLogs.unshift({
       id: crypto.randomUUID(),
@@ -1066,8 +1079,9 @@ export const ledgerRepo = {
   commitCsvImportBatch: async (params: {
     batch: ImportBatchItem;
     transactionsToInsert: TransactionWithLedger[];
+    preserveAccountBalance?: boolean;
   }): Promise<void> => {
-    const { batch, transactionsToInsert } = params;
+    const { batch, transactionsToInsert, preserveAccountBalance = false } = params;
     if (await isDbReady()) {
       await db.transaction(async (trx) => {
         // Insert parent import_batches row FIRST to satisfy transactions.import_batch_id FK
@@ -1086,7 +1100,9 @@ export const ledgerRepo = {
         });
 
         for (const tx of transactionsToInsert) {
-          await insertDbTransactionWithLedger(trx, tx);
+          await insertDbTransactionWithLedger(trx, tx, {
+            updateAccountBalance: !preserveAccountBalance,
+          });
         }
 
         if (transactionsToInsert.length > 0) {
@@ -1096,7 +1112,9 @@ export const ledgerRepo = {
             entityType: "import_batch",
             entityId: toUuid(batch.id),
             action: "IMPORT",
-            reason: `Imported ${transactionsToInsert.length} transactions from ${batch.fileName}`,
+            reason: `Imported ${transactionsToInsert.length} transactions from ${batch.fileName}${
+              preserveAccountBalance ? " (historical balance preserved)" : ""
+            }`,
             timestamp: new Date(batch.importedAt),
           });
         }
@@ -1107,7 +1125,9 @@ export const ledgerRepo = {
     inMemoryBatches.unshift(batch);
     for (const tx of transactionsToInsert) {
       inMemoryTransactions.unshift(tx);
-      applyInMemoryAccountBalanceDelta(tx.userId, tx.accountId, tx.amount);
+      if (!preserveAccountBalance) {
+        applyInMemoryAccountBalanceDelta(tx.userId, tx.accountId, tx.amount);
+      }
     }
     if (transactionsToInsert.length > 0) {
       inMemoryAuditLogs.unshift({
@@ -1116,7 +1136,9 @@ export const ledgerRepo = {
         entityType: "import_batch",
         entityId: batch.id,
         action: "IMPORT",
-        reason: `Imported ${transactionsToInsert.length} transactions from ${batch.fileName}`,
+        reason: `Imported ${transactionsToInsert.length} transactions from ${batch.fileName}${
+          preserveAccountBalance ? " (historical balance preserved)" : ""
+        }`,
         timestamp: batch.importedAt,
       });
     }

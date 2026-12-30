@@ -545,7 +545,11 @@ export async function createTransferAction(input: CreateTransferInput) {
  * Enforces Architectural Principle 1: Immutable Ledger System
  * Reverses a transaction by posting an offsetting reversing entry. No hard SQL DELETE.
  */
-export async function reverseTransactionAction(transactionId: string, reason: string) {
+export async function reverseTransactionAction(
+  transactionId: string,
+  reason: string,
+  options?: { preserveAccountBalance?: boolean }
+) {
   try {
     if (!reason || reason.trim().length < 3) {
       return {
@@ -576,6 +580,7 @@ export async function reverseTransactionAction(transactionId: string, reason: st
     await store.reverseTransactionImmutably({
       originalTransactionId: originalTx.id,
       reversalTx,
+      preserveAccountBalance: options?.preserveAccountBalance,
     });
     revalidateLedgerDependentPaths();
 
