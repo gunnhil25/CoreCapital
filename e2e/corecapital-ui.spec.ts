@@ -629,8 +629,24 @@ test.describe.serial("CoreCapital End-to-End UI Flows", () => {
     await expect(page.getByText("Settlement Overview")).toBeVisible();
     await assertNoHorizontalOverflow(page, "/household (entries)");
 
-    // Log a standalone Partner expense (negative outflow)
+    // Log a standalone Partner expense (negative outflow) and verify modal is centered in viewport even after scrolling
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await page.getByRole("button", { name: /Log Household Entry/i }).click();
+    const hhModalCard = page.locator(".cc-animate-modal").first();
+    await expect(hhModalCard).toBeVisible();
+    await page.waitForTimeout(260);
+    const modalBox = await hhModalCard.boundingBox();
+    const vp = page.viewportSize()!;
+    expect(modalBox, "Household modal bounding box should exist").not.toBeNull();
+    expect(
+      Math.abs(modalBox!.x + modalBox!.width / 2 - vp.width / 2),
+      "Modal should be horizontally centered in viewport"
+    ).toBeLessThanOrEqual(24);
+    expect(
+      Math.abs(modalBox!.y + modalBox!.height / 2 - vp.height / 2),
+      "Modal should be vertically centered in viewport"
+    ).toBeLessThanOrEqual(24);
+
     await selectOptionContaining(page.locator("#hh-member"), "Partner");
     await page.locator("#hh-amount").fill("220.00");
     await page.locator("#hh-desc").fill("Internet & Water Bill E2E");
