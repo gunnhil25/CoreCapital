@@ -682,4 +682,40 @@ test.describe.serial("CoreCapital End-to-End UI Flows", () => {
     expect(csvText).toContain("DHA RA Top-Up E2E");
     expect(csvText).toContain("300.00");
   });
+
+  test("11. Maps and imports a custom Google Sheets / Excel TSV on /ingest", async () => {
+    await page.goto("/ingest");
+    await page.getByRole("tab", { name: /Custom Spreadsheet Mapper/i }).click();
+    await expect(
+      page.getByText(/Custom Spreadsheet Importer/i)
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: /Paste Rows/i }).click();
+    const customTsv = [
+      "Purchase Date\tItem Details\tCost\tBudget Group\tMemo\tShared?",
+      "19/10/2026\tPetbarn Supplies E2E\t74.90\tPet Supplies E2E\tDog food bag\tYes",
+      "20/10/2026\tHardware Bolts E2E\t18.50\tHousehold & Supplies\tShelf fix\tNo",
+    ].join("\n");
+    await page.locator("#spreadsheet-paste-input").fill(customTsv);
+
+    // Wait for auto-detected mapping & dry-run preview
+    await expect(page.getByText("Map Spreadsheet Columns")).toBeVisible();
+    await expect(page.getByText("Pet Supplies E2E").first()).toBeVisible();
+    await expect(page.getByText("-$74.90").first()).toBeVisible();
+
+    // Mark as historical import so live account balances stay untouched
+    await page.getByLabel(/Historical import/i).check();
+    await assertNoHorizontalOverflow(page, "/ingest (custom mapper)");
+
+    await page
+      .getByRole("button", { name: /Import Mapped Spreadsheet \(2\)/i })
+      .click();
+    await expect(page.getByText(/Statement Ingestion Complete!/i)).toBeVisible();
+    await expect(page.getByText(/Created 1 new category/i)).toBeVisible();
+    await expect(page.getByText(/Linked 1 row\(s\) to Household/i)).toBeVisible();
+
+    // Confirm imported transaction appears on /transactions with Household badge
+    await page.goto("/transactions");
+    await expect(page.getByText("Petbarn Supplies E2E").first()).toBeVisible();
+  });
 });
