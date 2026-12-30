@@ -677,25 +677,53 @@ export function calculateAnnualizedSubscriptionCost(
 // ============================================================================
 // 5. ADF / DHA RENT ALLOWANCE (RA) CALCULATOR
 // ============================================================================
-export type DhaRaBedrooms = 1 | 2 | 3 | 4;
+export type DhaRaBedrooms = 1 | 2 | 3 | 4 | 5;
 export type DhaRaPresetKey = "aircraftman" | "custom";
 
-export const DEFAULT_DHA_CEILINGS_FN: Record<DhaRaBedrooms, number> = {
-  1: 920.0,
-  2: 1066.0,
-  3: 1184.0,
-  4: 1340.0,
-};
+export const DHA_RA_RATE_METADATA = {
+  category: "ARF (Accompanied Resident Family)",
+  rank: "Aircraftman (Corporal & below)",
+  postingArea: "Adelaide, SA",
+  effectiveDate: "30/07/2026",
+} as const;
 
+/**
+ * Official PACMAN Annex 7.E Part 1 fortnightly rent ceilings for Adelaide ARF
+ * (effective 30/07/2026). Standard 3BR base is $1,328.00/fn; 2BR reduced election
+ * is -10% ($1,195); 4BR is +10% ($1,461); 5BR is +20% ($1,594).
+ */
+export function deriveArfCeilingsFrom3BrBase(
+  base3BrCeilingFn: number
+): Record<DhaRaBedrooms, number> {
+  const base = Number.isFinite(base3BrCeilingFn) ? Math.max(0, base3BrCeilingFn) : 1328;
+  return {
+    1: Math.round(base * 0.8),
+    2: Math.round(base * 0.9),
+    3: Math.round(base),
+    4: Math.round(base * 1.1),
+    5: Math.round(base * 1.2),
+  };
+}
+
+export const DEFAULT_DHA_CEILINGS_FN: Record<DhaRaBedrooms, number> =
+  deriveArfCeilingsFrom3BrBase(1328);
+
+/**
+ * Official PACMAN Annex 7.D Part 1 fortnightly member contributions for
+ * Aircraftman (Corporal or lower) ARF (effective 30/07/2026).
+ * Note: $683.93 applies to "3 bedrooms or more" (4BR & 5BR do NOT add +10%).
+ */
 export const AIRCRAFTMAN_CONTRIBUTIONS_FN: Record<DhaRaBedrooms, number> = {
-  1: 518.08,
-  2: 582.84,
-  3: 647.6,
-  4: 712.36,
+  1: 547.14,
+  2: 615.54,
+  3: 683.93,
+  4: 683.93,
+  5: 683.93,
 };
 
 export interface DhaRaInput {
-  weeklyRent: number;
+  weeklyRent?: number;
+  fortnightlyRent?: number;
   bedrooms: DhaRaBedrooms;
   ceilingFn?: number;
   contributionMode?: DhaRaPresetKey;
@@ -727,6 +755,15 @@ export interface DhaRaResult {
   effectiveSubsidyPct: number;
 }
 
+export interface DhaArfTierComparison {
+  tier2: DhaRaResult;
+  tier3: DhaRaResult;
+  recommendedBedrooms: 2 | 3;
+  fortnightlyGain: number;
+  annualGain: number;
+  breakEvenRentFn: number;
+}
+
 function roundCents(val: number): number {
   return Math.round((val + Number.EPSILON) * 100) / 100;
 }
@@ -734,17 +771,34 @@ function roundCents(val: number): number {
 /**
  * Calculates ADF/DHA Rent Allowance (RA) payable, out-of-pocket costs,
  * ceiling excess, and split-tenancy per-person costs from live inputs.
+ * Accepts either exact `fortnightlyRent` (preferred, matches DHA) or `weeklyRent`.
  */
 export function calculateDhaRentAllowance(input: DhaRaInput): DhaRaResult {
   const bedrooms: DhaRaBedrooms =
-    input.bedrooms === 1 || input.bedrooms === 2 || input.bedrooms === 3 || input.bedrooms === 4
+    input.bedrooms === 1 ||
+    input.bedrooms === 2 ||
+    input.bedrooms === 3 ||
+    input.bedrooms === 4 ||
+    input.bedrooms === 5
       ? input.bedrooms
       : 3;
 
-  const weeklyRent = Number.isFinite(input.weeklyRent) ? Math.max(0, input.weeklyRent) : 0;
-  const fortnightlyRent = roundCents(weeklyRent * 2);
-  const monthlyRent = roundCents((weeklyRent * 52) / 12);
-  const annualRent = roundCents(weeklyRent * 52);
+  let fortnightlyRent: number;
+  let weeklyRent: number;
+  if (input.fortnightlyRent !== undefined && Number.isFinite(input.fortnightlyRent)) {
+    fortnightlyRent = roundCents(Math.max(0, input.fortnightlyRent));
+    weeklyRent = roundCents(fortnightlyRent / 2);
+  } else {
+    const rawWeekly =
+      input.weeklyRent !== undefined && Number.isFinite(input.weeklyRent)
+        ? Math.max(0, input.weeklyRent)
+        : 0;
+    weeklyRent = roundCents(rawWeekly);
+    fortnightlyRent = roundCents(rawWeekly * 2);
+  }
+
+  const annualRent = roundCents(fortnightlyRent * 26);
+  const monthlyRent = roundCents(annualRent / 12);
 
   const activeCeilingFn =
     input.ceilingFn !== undefined && Number.isFinite(input.ceilingFn)
@@ -765,10 +819,13 @@ export function calculateDhaRentAllowance(input: DhaRaInput): DhaRaResult {
 
   const outOfPocketFn = roundCents(fortnightlyRent - allowanceFn);
   const outOfPocketWeekly = roundCents(outOfPocketFn / 2);
-  const outOfPocketMonthly = roundCents((outOfPocketWeekly * 52) / 12);
-  const outOfPocketAnnual = roundCents(outOfPocketWeekly * 52);
+  const outOfPocketMonthly = roundCents((outOfPocketFn * 26) / 12);
+  const outOfPocketAnnual = roundCents(outOfPocketFn * 26);
 
-  const splitCount = Math.max(1, Math.round(Number.isFinite(input.splitPeople) ? (input.splitPeople as number) : 2));
+  const splitCount = Math.max(
+    1,
+    Math.round(Number.isFinite(input.splitPeople) ? (input.splitPeople as number) : 2)
+  );
   const perPersonWeekly = roundCents(outOfPocketWeekly / splitCount);
   const perPersonFortnightly = roundCents(outOfPocketFn / splitCount);
 
@@ -778,7 +835,7 @@ export function calculateDhaRentAllowance(input: DhaRaInput): DhaRaResult {
     fortnightlyRent > 0 ? roundCents((allowanceFn / fortnightlyRent) * 100) : 0;
 
   return {
-    weeklyRent: roundCents(weeklyRent),
+    weeklyRent,
     fortnightlyRent,
     monthlyRent,
     annualRent,
@@ -799,5 +856,56 @@ export function calculateDhaRentAllowance(input: DhaRaInput): DhaRaResult {
     isAboveCeiling,
     aboveCeilingExcessFn,
     effectiveSubsidyPct,
+  };
+}
+
+/**
+ * Compares the ARF 2-bedroom reduced ceiling election (-10% ceiling & -10% contribution,
+ * available on any tenancy when financially beneficial) against the standard 3-bedroom ceiling.
+ */
+export function compareDhaArf2BrVs3Br(params: {
+  fortnightlyRent: number;
+  ceiling2BrFn?: number;
+  ceiling3BrFn?: number;
+  contrib2BrFn?: number;
+  contrib3BrFn?: number;
+  splitPeople?: number;
+}): DhaArfTierComparison {
+  const c2 = params.ceiling2BrFn ?? DEFAULT_DHA_CEILINGS_FN[2];
+  const c3 = params.ceiling3BrFn ?? DEFAULT_DHA_CEILINGS_FN[3];
+  const m2 = params.contrib2BrFn ?? AIRCRAFTMAN_CONTRIBUTIONS_FN[2];
+  const m3 = params.contrib3BrFn ?? AIRCRAFTMAN_CONTRIBUTIONS_FN[3];
+
+  const tier2 = calculateDhaRentAllowance({
+    fortnightlyRent: params.fortnightlyRent,
+    bedrooms: 2,
+    ceilingFn: c2,
+    contributionMode: "custom",
+    customContributionFn: m2,
+    splitPeople: params.splitPeople,
+  });
+
+  const tier3 = calculateDhaRentAllowance({
+    fortnightlyRent: params.fortnightlyRent,
+    bedrooms: 3,
+    ceilingFn: c3,
+    contributionMode: "custom",
+    customContributionFn: m3,
+    splitPeople: params.splitPeople,
+  });
+
+  const recommendedBedrooms: 2 | 3 = tier2.allowanceFn >= tier3.allowanceFn ? 2 : 3;
+  const fortnightlyGain = roundCents(Math.abs(tier2.allowanceFn - tier3.allowanceFn));
+  const annualGain = roundCents(fortnightlyGain * 26);
+  // Break-even fortnightly rent where 3BR catches up to capped 2BR
+  const breakEvenRentFn = roundCents(c2 + (m3 - m2));
+
+  return {
+    tier2,
+    tier3,
+    recommendedBedrooms,
+    fortnightlyGain,
+    annualGain,
+    breakEvenRentFn,
   };
 }
